@@ -95,7 +95,7 @@ When more than one applies, the first of `405`, `404`, `400`, `409` wins; `500` 
 
 3.12 A list endpoint returns a JSON array, in the order its clause gives.
 
-3.13 The server may refuse a body it can't reasonably handle, even when the trouble is in a field it would ignore. A body over 1 MiB (1048576 bytes) may get `413`, whatever else is wrong with the request, except that the import endpoints (17.1) take bodies up to 16 MiB (16777216 bytes). A body that nests arrays and objects more than 64 deep, or holds a number too large for a 64-bit float, may get `400`. Within those limits, a field the endpoint ignores may hold any JSON value.
+3.13 The server may refuse a body it can't reasonably handle, even when the trouble is in a field it would ignore. A body over 1 MiB (1048576 bytes) may get `413`, whatever else is wrong with the request, except that the import endpoints (17.1) and 19.1's take bodies up to 16 MiB (16777216 bytes). A body that nests arrays and objects more than 64 deep, or holds a number too large for a 64-bit float, may get `400`. Within those limits, a field the endpoint ignores may hold any JSON value.
 
 ## 4. Plans
 
@@ -743,7 +743,7 @@ Categorizing the 50.00 to Groceries afterwards (8.6) leaves Uncategorized's Octo
 
 Banks export statements as OFX files; a QFX file is an OFX file with some extra elements for Quicken. An import adds a file's transactions to the plan's accounts. It skips any the account has imported before, and matches each of the rest to a transaction entered by hand where it can, so that nothing is entered twice.
 
-17.1 `POST /plans/{plan_id}/imports/preview` reads a file and returns what's in it (17.6), changing nothing. `POST /plans/{plan_id}/imports` imports it (17.7). Both take `file`, required: the file's bytes in base64, using RFC 4648's standard alphabet with `=` padding and no white space. Anything else in `file`, or a file that isn't OFX as 17.2 to 17.5 describe, returns 400. Both endpoints take bodies up to 16 MiB (3.13).
+17.1 `POST /plans/{plan_id}/imports/preview` reads a file and returns what's in it (17.6), changing nothing. `POST /plans/{plan_id}/imports` imports it (17.7). Both take the file in one of two fields, and exactly one of them must be present: `file`, the file's bytes in base64, using RFC 4648's standard alphabet with `=` padding and no white space; or `pending_import_id`, one of the plan's pending imports (section 19), whose file is used. Neither field, or both, returns 400, and so does anything else in `file`, a `pending_import_id` that isn't one of the plan's pending imports (3.4, 4.5), or a file that isn't OFX as 17.2 to 17.5 describe. Both endpoints take bodies up to 16 MiB (3.13).
 
 17.2 A file is OFX 1.x or OFX 2.x. A UTF-8 byte order mark at its start is skipped, and so is any white space before the first header.
 
@@ -778,7 +778,7 @@ Each `STMTTRN` holds `TRNTYPE` (optional), `DTPOSTED` (required), `TRNAMT` (requ
 - `start_date`, `end_date`: `DTSTART` and `DTEND` as dates, or `null`.
 - `ledger_balance`, `ledger_balance_date`: `BALAMT` as an amount and `DTASOF` as a date, or `null`.
 - `account_id`, `swap_payee_memo`, `invert_amounts`: what the last import of a statement with the same `type`, `bank_id` and `account_number` into this plan used (17.13), or `null`, `false` and `false` if there was none or its account has been deleted.
-- `transactions`: one object per `STMTTRN`, in order, with `import_id` (17.8), `type` (`TRNTYPE`, or `null`), `date`, `amount`, `name` and `memo` (or `null`), as the file has them, before 17.7's options.
+- `transactions`: one object per `STMTTRN`, in order, with `import_id` (17.8), `type` (`TRNTYPE`, or `null`), `date`, `amount`, `name` and `memo` (or `null`), as the file has them, before 17.7's options; and `outcome`, which is `null` unless the preview is given `statements` (17.16).
 
 ```
 (the file, in Windows-1252; the lines before <BANKMSGSRSV1> are shortened)
@@ -816,21 +816,21 @@ POST /plans/PLAN_ID/imports/preview
    "account_id": null, "swap_payee_memo": false, "invert_amounts": false,
    "transactions": [
     {"import_id": "202610050001", "type": "DEBIT", "date": "2026-10-05", "amount": -120000,
-     "name": "CORNER SHOP #42", "memo": "POS PURCHASE"},
+     "name": "CORNER SHOP #42", "memo": "POS PURCHASE", "outcome": null},
     {"import_id": "202610150001", "type": "CREDIT", "date": "2026-10-15", "amount": 1800000,
-     "name": "ACME PAYROLL", "memo": null},
+     "name": "ACME PAYROLL", "memo": null, "outcome": null},
     {"import_id": "202610200001", "type": "DEBIT", "date": "2026-10-20", "amount": -64990,
-     "name": "CITY POWER & LIGHT", "memo": null}]}]}
+     "name": "CITY POWER & LIGHT", "memo": null, "outcome": null}]}]}
 ```
 
-17.7 The import takes `file` and `statements`, both required. `statements` is an array with one entry per statement in the file, in the same order; any other length returns 400. An entry is `null`, to skip that statement, or an object with:
+17.7 The import takes the file, as 17.1 says, and `statements`, required. `statements` is an array with one entry per statement in the file, in the same order; any other length returns 400. An entry is `null`, to skip that statement, or an object with:
 
 - `account_id`, required: one of the plan's accounts. A closed account (5.8) or a tracking account is allowed.
 - `swap_payee_memo`, a boolean, default `false`: take the payee from `MEMO` and the memo from `NAME`, for banks that put the merchant in `MEMO`.
 - `invert_amounts`, a boolean, default `false`: change the sign of every amount, for banks that write spending as positive.
 - `not_duplicates`, an array of import ids (strings), default `[]`: bank transactions with these ids skip 17.9's check for the same amount and a nearby date, for when that check is wrong, as with two equal purchases a day apart.
 
-The statements are imported in order, and each statement's transactions in order. Each bank transaction is a duplicate (17.9), is matched to a transaction already in the account (17.10), or creates a new one (17.11). The response is `200` with `statements`, one entry per entry of the request's: `null` for a skipped statement, and otherwise an object with `account_id`, `imported` (the transactions created, in order), `matched` (the transactions matched, in the order they were matched) and `duplicates` (the bank transactions skipped as duplicates, 17.9). Every transaction in the response is as it is after the whole import.
+The statements are imported in order, and each statement's transactions in order. Each bank transaction is a duplicate (17.9), is matched to a transaction already in the account (17.10), or creates a new one (17.11). The response is `200` with `statements`, one entry per entry of the request's: `null` for a skipped statement, and otherwise an object with `account_id`, `imported` (the transactions created, in order), `matched` (the transactions matched, in the order they were matched) and `duplicates` (the bank transactions skipped as duplicates, 17.9). Every transaction in the response is as it is after the whole import. An import given `pending_import_id` also deletes that pending import (19.3), and every import that succeeds records its file's fingerprint (19.4).
 
 In a plan where Checking has a starting balance of 2500.00 and holds only one other transaction, 8.1's uncleared Corner Shop transaction, importing 17.6's file into Checking matches the bank's Corner Shop transaction to it and creates the other two:
 
@@ -911,6 +911,34 @@ POST /plans/PLAN_ID/transactions/SHOP_TXN_ID/unmatch
 ```
 
 17.15 Schema version 2 (15.8) holds every transaction's `import`, the import ids each account has had (17.9) and what 17.13 remembers. Migrating to version 1 drops all of them: transactions keep every other field and get `"import": null`, and a later import treats every bank transaction as new.
+
+17.16 The preview also takes `statements`, optional: the same array 17.7 takes, checked as 17.7 checks it whenever it is present (3.6), so a wrong length, or an entry naming an account that isn't the plan's, returns 400. With it, each object in a statement's `transactions` whose entry is an object has an `outcome`: what 17.7 would do with that bank transaction if the same body were imported now. It is an object with `status`, one of `"new"` (17.11), `"matched"` (17.10) or `"duplicate"` (17.9), and `transaction_id`: for `"matched"`, the transaction it would be matched to; for `"duplicate"`, the `transaction_id` that 17.9's `duplicates` would give it, or `null` if that is `null` or would be a transaction the import creates; for `"new"`, `null`. In a statement whose entry is `null`, and in every statement when `statements` is absent, `outcome` is `null`. The preview still changes nothing, and everything else in it is as 17.6 says, before the options.
+
+In 17.7's plan, before its import:
+
+```
+POST /plans/PLAN_ID/imports/preview
+{"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "statements": [{"account_id": "CHECKING_ID"}]}
+→ 200
+{"statements": [
+  {"type": "bank", "bank_id": "021000021", "account_number": "000123456789",
+   "account_type": "CHECKING", "currency_code": "USD",
+   "start_date": "2026-10-01", "end_date": "2026-10-31",
+   "ledger_balance": 4115010, "ledger_balance_date": "2026-10-31",
+   "account_id": null, "swap_payee_memo": false, "invert_amounts": false,
+   "transactions": [
+    {"import_id": "202610050001", "type": "DEBIT", "date": "2026-10-05", "amount": -120000,
+     "name": "CORNER SHOP #42", "memo": "POS PURCHASE",
+     "outcome": {"status": "matched", "transaction_id": "SHOP_TXN_ID"}},
+    {"import_id": "202610150001", "type": "CREDIT", "date": "2026-10-15", "amount": 1800000,
+     "name": "ACME PAYROLL", "memo": null,
+     "outcome": {"status": "new", "transaction_id": null}},
+    {"import_id": "202610200001", "type": "DEBIT", "date": "2026-10-20", "amount": -64990,
+     "name": "CITY POWER & LIGHT", "memo": null,
+     "outcome": {"status": "new", "transaction_id": null}}]}]}
+```
+
+After the import, the same preview gives `"account_id": "CHECKING_ID"` and three duplicates: `{"status": "duplicate", "transaction_id": "SHOP_TXN_ID"}`, then `PAYROLL_TXN_ID` and `POWER_TXN_ID`.
 
 ## 18. Targets
 
@@ -998,5 +1026,67 @@ After 18.4's first `PATCH` as well, December's entry has the set-aside target, `
 18.7 Deleting a category (13.1) deletes its targets. With `reassign_to`, its assignments move to that category with their dates and amounts unchanged, which is how 13.3 adds its `assigned` to that category's, and every list of assignments stays in the order they were made. Without `reassign_to`, its assignments are dropped. The other category's targets don't change.
 
 18.8 Schema version 3 (15.8) holds assignments and targets. Upgrading a file from version 2 or older turns each month's `assigned` for a category, when that isn't 0, into one assignment for the whole amount, dated the first day of the month. Migrating to version 2 or below drops every target and keeps only each month's total `assigned`, so going back up to version 3 gives one assignment per month, as upgrading does.
+
+## 19. Pending imports
+
+A client can watch a folder for bank statements, as the macOS app does. It hands each new file to the server as a pending import. The file waits there and changes nothing in the plan until the user reviews it with 17.6's preview, then imports it (17.7) or dismisses it. The server keeps its own copy of the file, so the client's copy can change or go away. A plan never takes the same file twice: a file with the same bytes as one it has had before is refused.
+
+19.1 `POST /plans/{plan_id}/pending-imports` adds a pending import. It takes:
+
+- `file`, required: the file in base64, as 17.1 says. A file that isn't OFX as 17.2 to 17.5 describe returns 400.
+- `file_name`, required: a string of 1 to 255 characters (Unicode scalar values), stored exactly as given. It is only for showing to the user, and two pending imports may share one.
+- `account_id`, optional and nullable, default `null`: one of the plan's accounts, the one the file was meant for. A closed account (5.8) or a tracking account is allowed.
+
+If the plan has had a file with the same fingerprint (19.4), it returns `409` and adds nothing. Otherwise it returns `201` with the pending import: its `id`, `file_name` and `account_id`; `received`, the date it was added, which is today (18.1); `sha256`, its fingerprint; and `transaction_count`, the number of `STMTTRN` elements in all its statements (17.4). It takes bodies up to 16 MiB (3.13).
+
+In 17.7's plan, before its import, on a server started with `MYBUDGET_TODAY=2026-11-05` (`FILE_SHA256` stands for the 64 hex digits of the file's fingerprint):
+
+```
+POST /plans/PLAN_ID/pending-imports
+{"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "file_name": "October.ofx", "account_id": "CHECKING_ID"}
+→ 201
+{"id": "PENDING_ID", "file_name": "October.ofx", "account_id": "CHECKING_ID",
+ "received": "2026-11-05", "sha256": "FILE_SHA256", "transaction_count": 3}
+
+POST /plans/PLAN_ID/pending-imports
+{"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "file_name": "October (1).ofx"}
+→ 409
+{"error": "this plan has already had this file"}
+```
+
+19.2 `GET /plans/{plan_id}/pending-imports` lists the plan's pending imports, oldest first. `GET /plans/{plan_id}/pending-imports/{pending_import_id}` returns one. Neither returns the file: 17.6's preview, given `pending_import_id`, reads it.
+
+```
+GET /plans/PLAN_ID/pending-imports
+→ 200
+[{"id": "PENDING_ID", "file_name": "October.ofx", "account_id": "CHECKING_ID",
+  "received": "2026-11-05", "sha256": "FILE_SHA256", "transaction_count": 3}]
+```
+
+19.3 A pending import is deleted when an import (17.7) given its `pending_import_id` succeeds, even one whose `statements` entries are all `null`, or by `DELETE /plans/{plan_id}/pending-imports/{pending_import_id}`, which dismisses it and changes nothing else. Either way, its fingerprint stays had (19.4). A preview, or an import that returns an error, leaves it as it was.
+
+```
+POST /plans/PLAN_ID/imports
+{"pending_import_id": "PENDING_ID", "statements": [{"account_id": "CHECKING_ID"}]}
+→ 200
+(17.7's response)
+
+GET /plans/PLAN_ID/pending-imports
+→ 200
+[]
+```
+
+Instead of importing it:
+
+```
+DELETE /plans/PLAN_ID/pending-imports/PENDING_ID
+→ 204
+```
+
+19.4 A file's fingerprint is the SHA-256 hash of its bytes, after base64 decoding and before anything 17.2 skips, written as 64 lowercase hexadecimal digits. A plan has had a fingerprint once 19.1 has added a pending import with it, or once an import (17.7) of a file with it has succeeded, however the file was given. It keeps every fingerprint it has had, whatever happens to the pending imports, transactions and accounts afterwards. A preview never adds one. An import never refuses a file for its fingerprint, so a file dismissed by mistake can still be imported by sending it in `file`; only 19.1 refuses one.
+
+19.5 Deleting an account (5.9) sets the `account_id` of every pending import that named it to `null`.
+
+19.6 Schema version 4 (15.8) holds the plan's pending imports, with their files, and every fingerprint it has had. Migrating to version 3 or below drops all of them.
 
 <!-- Next: no section is planned yet. Candidates are under "Left out on purpose" in spec/ROADMAP.md. -->
