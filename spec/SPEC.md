@@ -743,7 +743,7 @@ Categorizing the 50.00 to Groceries afterwards (8.6) leaves Uncategorized's Octo
 
 Banks export statements as OFX files; a QFX file is an OFX file with some extra elements for Quicken. An import adds a file's transactions to the plan's accounts. It skips any the account has imported before, and matches each of the rest to a transaction entered by hand where it can, so that nothing is entered twice.
 
-17.1 `POST /plans/{plan_id}/imports/preview` reads a file and returns what's in it (17.6), changing nothing. `POST /plans/{plan_id}/imports` imports it (17.7). Both take the file in one of two fields, and exactly one of them must be present: `file`, the file's bytes in base64, using RFC 4648's standard alphabet with `=` padding and no white space; or `pending_import_id`, one of the plan's pending imports (section 19), whose file is used. Neither field, or both, returns 400, and so does anything else in `file`, a `pending_import_id` that isn't one of the plan's pending imports (3.4, 4.5), or a file that isn't OFX as 17.2 to 17.5 describe. Both endpoints take bodies up to 16 MiB (3.13).
+17.1 `POST /plans/{plan_id}/imports/preview` reads a file and returns what's in it (17.6), changing nothing. `POST /plans/{plan_id}/imports` imports it (17.7). Both take the file in one of two fields, and exactly one of them must be present: `file`, the file's bytes in base64, using RFC 4648's standard alphabet with `=` padding and no white space; or `pending_import_id`, one of the plan's pending imports (section 19), whose file is used. A field that is `null` is present, and isn't allowed (3.10). Neither field, or both, returns 400, and so does anything else in `file`, a `pending_import_id` that isn't one of the plan's pending imports (3.4, 4.5), or a file that isn't OFX as 17.2 to 17.5 describe. Both endpoints take bodies up to 16 MiB (3.13).
 
 17.2 A file is OFX 1.x or OFX 2.x. A UTF-8 byte order mark at its start is skipped, and so is any white space before the first header.
 
@@ -1054,7 +1054,7 @@ POST /plans/PLAN_ID/pending-imports
 {"error": "this plan has already had this file"}
 ```
 
-19.2 `GET /plans/{plan_id}/pending-imports` lists the plan's pending imports, oldest first. `GET /plans/{plan_id}/pending-imports/{pending_import_id}` returns one. Neither returns the file: 17.6's preview, given `pending_import_id`, reads it.
+19.2 `GET /plans/{plan_id}/pending-imports` lists the plan's pending imports in the order they were added, oldest first, whatever their `received` dates. `GET /plans/{plan_id}/pending-imports/{pending_import_id}` returns one. Neither returns the file: 17.6's preview, given `pending_import_id`, reads it.
 
 ```
 GET /plans/PLAN_ID/pending-imports

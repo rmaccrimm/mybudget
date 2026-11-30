@@ -122,6 +122,7 @@ Round 1's questions came from gaps like these. Fixing them before pasting saves 
 | This file's commit | 17.3 | An element 17.4 reads others from (`BANKACCTFROM`, `LEDGERBAL`, `PAYEE`) is absent when it holds no elements, whatever text it holds. (Implementer question, round 10.) |
 | This file's commit | 17.3 | Absence only decides which one counts where 17.4 expects one element. `STMTRS`, `CCSTMTRS` and `STMTTRN` are never absent: an element-less one lacks its required elements (400). Any child element makes its container present, even one that's ignored. (Tester question, round 10.) |
 | This file's commit | 3.13, 17.1, 17.6, 17.7, 17.16, 19 | Changes made with the human before round 12, not rulings: pending imports for the app's monitored folders (section 19), file fingerprints by SHA-256, `pending_import_id` as the other way to give 17.1 a file, and the preview's dry run (17.16). |
+| This file's commit | 17.1, 19.2 | Pending imports are listed in the order they were added, whatever their `received` dates (which differ only if `MYBUDGET_TODAY` moves back between restarts). A `null` `file` or `pending_import_id` is present and not allowed (3.10), so it returns 400. (Implementer question and a tester note, round 12.) |
 
 ## Token usage
 
