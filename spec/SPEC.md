@@ -249,7 +249,7 @@ DELETE /plans/PLAN_ID/payees/CORNER_SHOP_ID
 
 ## 7. Categories
 
-7.1 `GET /plans/{plan_id}/categories` lists the plan's category groups, each with its categories. The first group is always the internal group `Credit Card Payments`. The plan's own groups follow, oldest first. Within a group, categories are in the order they joined it. For a plan with one credit account, Visa, and one group, Bills, holding Rent:
+7.1 `GET /plans/{plan_id}/categories` lists the plan's category groups, each with its categories. The first group is always the internal group `Credit Card Payments`. The plan's own groups follow in the plan's order: a new group goes last (7.3), and 7.10 moves one. Within a group, categories are in the group's order: a category joins at the end (7.2, 7.5, 7.6), and 7.9 moves one. For a plan with one credit account, Visa, and one group, Bills, holding Rent:
 
 ```
 GET /plans/PLAN_ID/categories
@@ -273,7 +273,7 @@ POST /plans/PLAN_ID/category_groups
 {"id": "BILLS_ID", "name": "Bills", "hidden": false, "internal": false, "categories": []}
 ```
 
-7.4 `GET /plans/{plan_id}/category_groups/{group_id}` returns a group with its categories. `PATCH` on it can change `name` and `hidden`. `DELETE` on it deletes it, but returns 409 while it has categories. A `PATCH` with `name` or `hidden` on the internal group returns 400, and so does a `DELETE` of it.
+7.4 `GET /plans/{plan_id}/category_groups/{group_id}` returns a group with its categories. `PATCH` on it can change `name` and `hidden`, and move it with `position` (7.10). `DELETE` on it deletes it, but returns 409 while it has categories. A `PATCH` with `name`, `hidden` or `position` on the internal group returns 400, and so does a `DELETE` of it.
 
 ```
 PATCH /plans/PLAN_ID/category_groups/BILLS_ID
@@ -294,7 +294,7 @@ POST /plans/PLAN_ID/categories
  "payment_account_id": null}
 ```
 
-7.6 `GET /plans/{plan_id}/categories/{category_id}` returns a category. `PATCH` on it can change `name`, `note`, `hidden` and `group_id`. A `group_id` other than the category's own moves it to the end of that group, which must be one of the plan's own groups (400 otherwise). A `PATCH` on a payment category that includes `name` or `group_id` returns 400.
+7.6 `GET /plans/{plan_id}/categories/{category_id}` returns a category. `PATCH` on it can change `name`, `note`, `hidden` and `group_id`, and move it with `position` (7.9). A `group_id` other than the category's own moves it to that group, which must be one of the plan's own groups (400 otherwise): to the end of it, or to `position` when that is present. A `PATCH` on a payment category that includes `name` or `group_id` returns 400; `position` moves a payment category within `Credit Card Payments`.
 
 ```
 PATCH /plans/PLAN_ID/categories/RENT_ID
@@ -307,6 +307,47 @@ PATCH /plans/PLAN_ID/categories/RENT_ID
 7.7 Inflow: Ready to Assign isn't a category object. A transaction is categorized to it with the category id `ready_to_assign`, which no generated id ever equals. No group lists it, and `GET /plans/{plan_id}/categories/ready_to_assign` returns 404.
 
 7.8 Hidden categories and groups behave exactly like visible ones; `hidden` is for clients.
+
+7.9 `position` in a category's `PATCH` (7.6) moves the category to that place in its group, the group named by `group_id` when the `PATCH` moves it to another. Places count from 0 among the group's other categories, so 0 puts it first and the number of other categories puts it last. The other categories in both groups keep their order. `position` is a JSON integer written without a fraction or exponent (`-0` means 0, as in 3.7), from 0 to the number of the group's other categories, hidden ones included (7.8); anything else, `null` included, returns 400. A `position` equal to the category's place changes nothing. Category objects have no `position` field: 7.1's order shows it.
+
+Bills holds Rent, Power and Water, in that order, and Housing holds Mortgage:
+
+```
+PATCH /plans/PLAN_ID/categories/WATER_ID
+{"position": 0}
+→ 200
+{"id": "WATER_ID", "group_id": "BILLS_ID", "name": "Water", "hidden": false, "note": null,
+ "payment_account_id": null, "target": null}
+
+(Bills now holds Water, Rent and Power)
+PATCH /plans/PLAN_ID/categories/RENT_ID
+{"group_id": "HOUSING_ID", "position": 0}
+→ 200
+{"id": "RENT_ID", "group_id": "HOUSING_ID", "name": "Rent", "hidden": false, "note": null,
+ "payment_account_id": null, "target": null}
+
+(Bills now holds Water and Power, and Housing holds Rent and Mortgage. Bills has one other
+ category besides Power, so Power's position can be 0 or 1.)
+PATCH /plans/PLAN_ID/categories/POWER_ID
+{"position": 2}
+→ 400
+{"error": "position is past the end of the group"}
+```
+
+7.10 `position` in a group's `PATCH` (7.4) moves the group, with its categories in their order, to that place among the plan's own groups. Places count from 0 among the plan's other own groups, so the internal group stays first and 0 puts a group right after it. The other groups keep their order. `position` is checked as in 7.9, from 0 to the number of the plan's other own groups, hidden ones included. 7.9 and 7.10's orders are kept like the rest of the plan's data (15.5) and hold in every schema version (15.8), so migrating never changes them.
+
+The plan's own groups are Bills, Housing and Fun, in that order:
+
+```
+PATCH /plans/PLAN_ID/category_groups/FUN_ID
+{"position": 0}
+→ 200
+{"id": "FUN_ID", "name": "Fun", "hidden": false, "internal": false, "categories": []}
+
+GET /plans/PLAN_ID/categories
+→ 200
+(Credit Card Payments, then Fun, Bills and Housing)
+```
 
 ## 8. Transactions
 
