@@ -334,7 +334,7 @@ POST /plans/PLAN_ID/transactions
 
 8.2 For a transaction that is neither a transfer (section 9) nor a split (section 10), `category_id` depends on the account:
 
-- In an on-budget account it is a user category's id, `ready_to_assign`, or `null`, the default, which leaves the transaction uncategorized (section 16). In a cash account, `ready_to_assign` marks income. In a credit account it marks a change in what's owed that doesn't touch the plan, such as a statement credit.
+- In an on-budget account it is a user category's id, `ready_to_assign`, or `null`, the default, which leaves the transaction uncategorized (section 16). In a cash account, `ready_to_assign` marks income. In a credit account it marks a change in what's owed that doesn't touch the plan, such as a statement credit, except for any part that takes the card above 0, which is income (section 20).
 - In a tracking account it must be `null` or absent.
 
 A payment category's id is never allowed. Anything else returns 400.
@@ -485,8 +485,8 @@ GET /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID
 
 11.6 `GET /plans/{plan_id}/months/{month}` returns the month:
 
-- `income`: the sum of the amounts of the month's lines in cash accounts categorized to `ready_to_assign`.
-- `cash_advances`: see 12.5; 0 without credit accounts.
+- `income`: the sum of the amounts of the month's lines in cash accounts categorized to `ready_to_assign`, and of the cash parts of such lines in credit accounts (20.2).
+- `cash_advances`: see 12.5, 20.3 and 20.4; 0 without credit accounts.
 - `assigned`: the sum of every category's `assigned` for the month.
 - `activity`: the sum of every user category's `activity` for the month.
 - `cash_overspending_last_month`: the sum of every category's `cash_overspending` in the previous month.
@@ -542,11 +542,11 @@ When you spend on a credit card from a category that has the money, that money m
 
 12.3 C's `credit_overspending` is its total spending minus its funded amount. (Its `cash_overspending` then works out as max(0, -funds): cash spending uses a category's money first.)
 
-12.4 A payment category's `activity` for a month is, for its account K: the amounts funded to K (12.2) from every user category, minus K's refunds in every user category, minus the payments into K (12.5).
+12.4 A payment category's `activity` for a month is, for its account K: the amounts funded to K (12.2) from every user category, minus K's refunds in every user category, minus the payments into K (12.5, 20.4).
 
-12.5 In a transfer between a cash account and a credit account, the credit account's half decides what happens. A positive half is a payment: its amount comes off the payment category (12.4). A negative half is a cash advance: its size counts in the month's `cash_advances`, so it adds to Ready to Assign.
+12.5 In a transfer between a cash account and a credit account, the credit account's half decides what happens, through its credit part (20.1), which is the whole half unless the card is in credit. A positive credit part is a payment: it comes off the payment category (12.4). A negative credit part is a cash advance: its size counts in the month's `cash_advances`, so it adds to Ready to Assign. The cash part changes nothing (20.3).
 
-12.6 Lines in a credit account categorized to `ready_to_assign`, and transfers between two credit accounts or between two cash accounts, change no category and don't change Ready to Assign.
+12.6 Lines in a credit account categorized to `ready_to_assign`, and transfers between two credit accounts or between two cash accounts, change no category and don't change Ready to Assign. A card in credit is the exception: the parts of such lines above a zero balance are income (20.2), and a transfer between two cards that moves money between credit and debt is a payment or a cash advance (20.4).
 
 12.7 Example. Checking starts with 1000.00 and Visa (a credit card) with -200.00, both on 2026-10-01, and Groceries is the plan's only user category; Visa's starting balance changes nothing in the plan (12.6). October assigns 300.00 to Groceries and 200.00 to Visa's payment category. Visa spends 100.00 on Groceries on 2026-10-05 and 250.00 on 2026-10-09. Checking pays Visa 200.00 on 2026-10-20 (a transfer). On 2026-11-03, Visa gets a 30.00 refund categorized to Groceries.
 
@@ -1088,5 +1088,69 @@ DELETE /plans/PLAN_ID/pending-imports/PENDING_ID
 19.5 Deleting an account (5.9) sets the `account_id` of every pending import that named it to `null`.
 
 19.6 Schema version 4 (15.8) holds the plan's pending imports, with their files, and every fingerprint it has had. Migrating to version 3 or below drops all of them.
+
+## 20. Credit cards with a positive balance
+
+A credit card is in credit when its balance is above 0: it was paid more than it owed, or got a refund or credit bigger than what it owed. That money is yours, so the plan treats it as money in a cash account until the card owes money again.
+
+20.1 Each line (11.1) in a credit account has a cash part and a credit part, which add up to its amount. To find them, take the account's lines in the order 8.5 lists its transactions, by date and oldest first within a date, with a split's subtransactions in their order (10.3), and keep a running balance starting from 0. A line that moves the balance from b to b + a has a cash part of max(0, b + a) - max(0, b), the part of its move above 0, and a credit part of a minus its cash part. Lines in a card whose balance never goes above 0 have no cash part, so section 12 applies to them as before.
+
+```
+Visa, at -100.00, is paid 150.00:           cash part 50.00, credit part 100.00
+Visa, now at 50.00, spends 80.00:           cash part -50.00, credit part -30.00
+Visa, now at -30.00, gets a 10.00 refund:   cash part 0, credit part 10.00
+```
+
+20.2 In sections 11, 12 and 16, each part counts as a line of its own, with the line's category and date: the cash part as a line in a cash account, and the credit part as a line in its credit account. A part of 0 is no line. Halves of transfers between two on-budget accounts follow 20.3 and 20.4 instead. So, for a cash part:
+
+- Spending is cash spending. It moves nothing into the payment category, and what its category can't cover is cash overspending (11.5), which comes out of next month's Ready to Assign.
+- A refund goes to its category and takes nothing off the payment category (12.4).
+- A part categorized to `ready_to_assign` counts in the month's `income` (11.6). So a positive starting balance (5.3), a statement credit that takes a card above 0, and a reconciliation adjustment (14.2) on a card in credit change Ready to Assign as they would in a checking account.
+- An uncategorized part is Uncategorized's, as a line in a cash account (16.2): an inflow waits there, and spending it can't cover is cash overspending.
+
+A category's `activity` (11.3) doesn't change, since a line's parts add up to its amount.
+
+20.3 In a transfer between a cash account and a credit account, the cash part of the credit account's half changes nothing, like a transfer between two cash accounts (12.6), and 12.5 applies to its credit part alone. So paying a card more than it owes is a payment of only what it owed; the rest is still the plan's money, now in the card. Taking money out of a card in credit, as when the bank sends an overpayment back, is a cash advance only for the part that takes the card below 0.
+
+20.4 In a transfer between two credit accounts, let n be the sum of the cash parts of its two halves: how much the two cards' money in credit grew. If n is positive, it counts in the month's `cash_advances`, because new debt became money in credit. If n is negative, -n is a payment into the account whose half is positive, and comes off that account's payment category (12.4), because money in credit paid debt. If n is 0, the transfer changes nothing (12.6).
+
+20.5 Example. Checking starts with 1000.00 on 2026-10-01, Visa (a credit card) is created with no starting balance, and Groceries is the plan's only user category. October assigns 200.00 to Groceries.
+
+- On 2026-10-05, Visa spends 100.00 on Groceries. Visa is at -100.00, and Groceries funds all of it: 100.00 moves to Visa's payment category.
+- On 2026-10-20, Checking pays Visa 150.00 (a transfer). Of Visa's half, 100.00 is a payment, which empties the payment category, and 50.00 is a cash part, which changes nothing (20.3). Visa is at 50.00.
+- On 2026-10-25, Visa gets a 25.00 statement credit categorized to `ready_to_assign`. All of it is a cash part, so it is income (20.2). Visa is at 75.00.
+- On 2026-11-03, Visa spends 120.00 on Groceries: a cash part of -75.00 and a credit part of -45.00. Groceries' November funds (12.2) are the 100.00 it carried over less the 75.00 of cash spending: 25.00. They fund 25.00 of the credit part, and the other 20.00 is credit overspending.
+
+```
+GET /plans/PLAN_ID/months/2026-10
+→ 200
+{"month": "2026-10", "income": 1025000, "cash_advances": 0, "assigned": 200000,
+ "activity": -100000, "cash_overspending_last_month": 0, "left_over_from_last_month": 0,
+ "assigned_in_future": 0, "ready_to_assign": 825000, "underfunded": 0,
+ "uncategorized": {"category_id": null, "assigned": 0, "activity": 0, "available": 0,
+                   "cash_overspending": 0, "credit_overspending": 0,
+                   "target": null, "due": null, "underfunded": null},
+ "categories": [
+  {"category_id": "VISA_PAYMENT_ID", "assigned": 0, "activity": 0, "available": 0,
+   "cash_overspending": 0, "credit_overspending": 0, "target": null, "due": null, "underfunded": null},
+  {"category_id": "GROCERIES_ID", "assigned": 200000, "activity": -100000, "available": 100000,
+   "cash_overspending": 0, "credit_overspending": 0, "target": null, "due": null, "underfunded": null}]}
+
+GET /plans/PLAN_ID/months/2026-11
+→ 200
+{"month": "2026-11", "income": 0, "cash_advances": 0, "assigned": 0,
+ "activity": -120000, "cash_overspending_last_month": 0, "left_over_from_last_month": 825000,
+ "assigned_in_future": 0, "ready_to_assign": 825000, "underfunded": 0,
+ "uncategorized": {"category_id": null, "assigned": 0, "activity": 0, "available": 0,
+                   "cash_overspending": 0, "credit_overspending": 0,
+                   "target": null, "due": null, "underfunded": null},
+ "categories": [
+  {"category_id": "VISA_PAYMENT_ID", "assigned": 0, "activity": 25000, "available": 25000,
+   "cash_overspending": 0, "credit_overspending": 0, "target": null, "due": null, "underfunded": null},
+  {"category_id": "GROCERIES_ID", "assigned": 0, "activity": -120000, "available": -20000,
+   "cash_overspending": 0, "credit_overspending": 20000, "target": null, "due": null, "underfunded": null}]}
+```
+
+Visa now owes 45.00: its payment category holds 25.00, and the 20.00 of credit overspending is new debt. Without this section, the statement credit would only lower what Visa owes, and the payment would take Visa's payment category to -50.00, so October's Ready to Assign would be 800.00 and November's 750.00.
 
 <!-- Next: no section is planned yet. Candidates are under "Left out on purpose" in spec/ROADMAP.md. -->
