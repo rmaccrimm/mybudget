@@ -126,6 +126,7 @@ Round 1's questions came from gaps like these. Fixing them before pasting saves 
 | This file's commit | 17.1, 19.2 | Pending imports are listed in the order they were added, whatever their `received` dates (which differ only if `MYBUDGET_TODAY` moves back between restarts). A `null` `file` or `pending_import_id` is present and not allowed (3.10), so it returns 400. (Implementer question and a tester note, round 12.) |
 | This file's commit | 15.9, 17.16, 19.4 | `migrate`'s `<version>` is plain decimal digits, with no sign or leading zero, so `+1` and `01` are refused (implementer question, round 12). Three tests deleted as wrong, no spec change: a 17.16 match whose amounts differed (5.00 against 50.00), a 19.4 re-add naming a deleted account (400 before 409, 3.4), and a 15.9 list of bad versions that still held 4. |
 | This file's commit | 8.2, 11.6, 12.4 to 12.6, 20 | Changes made with the human before round 13, not rulings: a card's positive balance is cash (section 20), and the overpaid part of a payment stays the plan's money instead of turning the payment category red (YNAB's way). |
+| This file's commit | 12.3, 20.2 | Dispute upheld, no spec change: `spec_12_3_spending_netted_away_by_refunds_is_not_overspending` predated section 20 and was deleted. Both its cards end in credit (Visa spends 30.00 and gets 50.00 back; the Credit Line gets 20.00 from 0), so the refunds' cash parts take nothing off the payment categories, which stay at 0. (Implementer dispute, round 13.) |
 
 ## Token usage
 
