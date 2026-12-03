@@ -1220,4 +1220,4 @@ GET /plans/PLAN_ID/months/2026-11
 
 Visa now owes 45.00: its payment category holds 25.00, and the 20.00 of credit overspending is new debt. Without this section, the statement credit would only lower what Visa owes, and the payment would take Visa's payment category to -50.00, so October's Ready to Assign would be 800.00 and November's 750.00.
 
-<!-- Next: no section is planned yet. Candidates are under "Left out on purpose" in spec/ROADMAP.md. -->
+<!-- Next: round 17, clause 15.12, then the schema rounds 18 to 20. Their drafts are in the appendix of spec/ROADMAP.md. -->

@@ -42,6 +42,18 @@ This is for the agent that resumes the work. The goal is a server that replicate
 - **Round 15 (clause 17.17, skipping imports dated before the account's start) is complete.** The judge passed 1429 of 1429 tests at the superproject commit that records this (testsuite `182fb4f`, server `165bd23`), in one run of `cargo xtask round` (events in `~/.cache/mybudget/events/round-15a.jsonl`). The tester added 23 tests and `"before_start": []` to older tests' statement entries; no older test imported anything before a start. It read a hand-entered `Starting Balance` transaction as a start, which 17.17 intends (YNAB's advice for recreating a deleted starting balance). One implementer run passed everything. The attack (tracking and closed accounts, reconciliation adjustments, a deleted earliest starting balance, `FITID`-less ids and repeated `FITID`s around skipped transactions, time zones on the start date) found nothing new. The round cost $1.11. The app's import sheet greys out `before_start` rows.
 - **The round loop was sped up (2026-12-02).** In round 15 the tester's first run took 44% of the time and 80% of the cost, and every agent had commands denied. Now `cargo xtask round` starts the tester and the implementer at the same time (`--start both`, the default; `lane.sh`'s `MYBUDGET_PARALLEL`), and the tester's `test.sh` builds a copy of the committed server meanwhile. The role prompts say to run one command per Bash call (chaining with `;` or `&&` is denied in `dontAsk` mode; pipes are allowed), not to save output to temporary files, that the tester runs only the test files it touches, and that it updates older tests the task makes wrong. `test.sh` keeps the suite's temporary files under the tester's target directory, because the sandbox gives every lane the same `TMPDIR` (`/tmp/claude-<uid>`), which the implementer can read. The judge reuses its test build when the suite hasn't changed (133s instead of about 185s, mostly macOS checking new binaries on their first run), and its dependency cache no longer depends on which test files exist. Running new tests first was considered and dropped: the judge waits for every test anyway, and the implementer needs the full list.
 - **Deleting a transaction forgets its import id (clause 17.9, changed 2026-12-02 at the human's request).** The bug report said deleted rows should import again, which the spec had ruled out: an account kept every import id it had ever had. Clause 17.9 now says an id is had only while a transaction in the account holds it, so deleting one, including a transfer partner that 9.5 or 9.6 deletes with it, lets a later import create that bank transaction again. Unmatch (17.14) keeps the id. Round 16 ran in two parts: the tester and implementer in parallel, then the tester's attack asked about transfer partners, ruled in 17.9 and answered by the judge. The judge passed 1442 of 1442 tests at superproject commit `0460af5` (testsuite `a252283`, server `ced3dc1`). The schema is unchanged, so no migration.
+- **A plan-file schema rework was planned with the human (2026-12-03).** The human queries and edits plan files by hand. A hand-deleted transaction left import rows pointing at nothing, and the plan stopped opening with no message in the app. The work is split into four small rounds, drafted in the appendix:
+  - **Round 17** adds `GET /skipped-files` (15.12), so the app can say why a plan didn't open.
+  - **Round 18** is schema version 5 (brief: `spec/schema-5.md`). It keeps the same data, with:
+    - foreign keys and CHECK constraints
+    - singular table names (`transactions` stays plural, since `transaction` is an SQL keyword)
+    - `transaction_imports` renamed `import_file_transactions`
+    - no columns that repeat other data, `account_import_ids` included
+    - Ready to Assign as a fixed row the migration creates
+  - **Round 19** is schema version 6 (brief: `spec/schema-6.md`). It gives everything except the plan integer ids, still sent as strings, and drops `position` where it only records creation order.
+  - **Round 20** sends those ids as JSON numbers and makes Ready to Assign's id `1`.
+
+  The app bundles its own server, so the human's budget changes only when the app is rebuilt. The app needs its own session after round 17, to show skipped files, and after round 20, for integer ids, the Ready to Assign constant and its monitored-folder settings, which are keyed by account id. Don't rebuild it between rounds 18 and 20. Back up the budget file before the first rebuild that upgrades it.
 
 ## How to run a round
 
@@ -182,6 +194,10 @@ Round 1's questions came from gaps like these. Fixing them before pasting saves 
 | 13 | 20, with changes to 8.2, 11.6 and 12.4 to 12.6 | `SPEC section 20 (credit cards with a positive balance), which is new and changes earlier behaviour: each line in a credit account is cut at a zero running balance (20.1), and the part above 0 counts as a line in a cash account (20.2 to 20.4), with matching changes to 8.2, 11.6, 12.4, 12.5 and 12.6. Ready to Assign lines, starting balances and card-to-card transfers that put a card in credit no longer change nothing, so update the older tests that expect them to (the spec_12_6 tests in credit_cards.rs and credit_edits.rs, and any other test where a card's balance goes above 0), and add the cut to the model-based tests (credit_model.rs, credit_edited_model.rs). Section 20 adds no data, so no schema version. Implementer: cut each credit account's lines once, before the per-month work of sections 11 and 12, rather than threading balances through it.` | Changes budget behaviour, so ask the human before ruling on 20.1 to 20.4. The order within a date is creation order (8.5), so tests of it must create transactions in the order they mean. 20.5's numbers were checked against a model (see "How the examples were checked"). |
 | 14 | 7.9, 7.10, with changes to 7.1, 7.4 and 7.6 | `SPEC clauses 7.9 and 7.10 (moving categories and groups with position), which are new, with changes to 7.1, 7.4 and 7.6: the plan's own groups and each group's categories are now in an order clients can change, which is still creation order until something moves. A PATCH with group_id and no position still moves a category to the end of the new group. The order needs no new schema version, but it must persist across restarts and migrations like the rest of the plan (15.5, 15.9), and months list categories in it (11.6).` | For the app's Plan page. Rule on validation corners yourself (3.6, 3.7, 3.10). |
 | 15 | 17.17, with changes to 17.7, 17.9 to 17.11 and 17.16 | `SPEC clause 17.17 (skipping bank transactions dated before the account's start), which is new, with changes to 17.7, 17.9 to 17.11 and 17.16: each statement entry in 17.7's response gains before_start, and 17.16's outcome gains the status before_start. Update older tests in sections 17 and 19 that compare an import's statement entries without before_start, or that import bank transactions dated before the account's starting balance and expect them created, matched or reported as duplicates. 17.17 adds no data, so no schema version, but a start moved by editing or deleting the starting balance must take effect at the next import, including after a restart.` | For the app's import preview, which greys out skipped rows. Rule on corners yourself unless they change which transactions are skipped. |
+| 17 | 15.12 | `SPEC clause 15.12 (GET /skipped-files), which is new: the files 15.7 skips at startup, each with its reason. It adds no data, so no schema version.` | So the app can say why a plan didn't open, rather than the human digging through the unified log. It goes first because rounds 18 and 19's migrations can skip a file. The app shows the list in its own session afterwards. Rule on corners yourself. |
+| 18 | 15.8, 15.13 | The text of `spec/schema-5.md`: `cargo xtask round "$(cat spec/schema-5.md)"` | Schema version 5: the same data with foreign keys, CHECK constraints, singular table names and no repeated columns. No response changes; the tester only raises `LATEST_VERSION` and tests the migration. The round adds migration 5, so record its checksums when it's complete. Afterwards, update `docs/plan-file-erd.py` to read the links from `PRAGMA foreign_key_list`. |
+| 19 | 3.5, 4.5, 15.5, 15.14 | The text of `spec/schema-6.md` | Schema version 6: integer ids for everything except the plan, still sent as strings. The tester rewrites older tests that check the UUID format, or that expect another plan's or another kind's id to be refused; expect a long first run, and consider `--max-fixes 4`. The round adds migration 6, so record its checksums when it's complete. |
+| 20 | 3.5, 7.7 and the examples | `SPEC 3.5 and 7.7 changed: ids other than a plan's are JSON integers in bodies and responses, written in decimal digits in paths and query parameters, and Ready to Assign's category id is 1 instead of ready_to_assign. A body id of any other JSON type returns 400. Update every older test that sends or compares ids as strings, or uses ready_to_assign as a category id; the month field ready_to_assign is unchanged. No schema version. Implementer: the model already holds integer ids (round 19), so only the API's edge changes.` | Mechanical but wide. The app's ids change type, so it needs its own session before the human rebuilds it (see the 2026-12-03 note). |
 
 ## Decisions the draft makes
 
@@ -202,6 +218,11 @@ YNAB doesn't decide these, or doesn't fit an HTTP contract. Keep rulings consist
   - A plan file the server can't use is skipped with a warning; only an unusable directory stops the server. Two files holding the same plan are both skipped.
   - Every migration has a down, and `mybudget-server migrate` runs them either way. Some data may be lost between versions.
   - SQLite is bundled (`rusqlite`), so every device writes files with the same SQLite version.
+  - **Decided on 2026-12-03:**
+    - **Integer ids.** Every id except a plan's is a whole number, numbered within each plan and each kind of object, so files are easy to query and read by hand. Collisions between servers or across plans are out of scope. Plans keep UUIDs: each plan is its own file, and 15.7 finds copies by plan id.
+    - **The file's layout isn't in `SPEC.md`.** The schema briefs under `spec/` describe it, and `up.sql` in each migration states it.
+    - **Links are foreign keys with no cascades.** The human will revisit cascades later.
+    - **Ready to Assign is a fixed row the migrations create**, with its id a constant in the code.
 - **Imports (section 17)**, decided with the human on 2026-11-19:
   - OFX and QFX only; no CSV, so no column mapping. The server parses the file, so a web client can reuse it. The file travels as base64 in JSON, so the server can read its declared encoding, with a 16 MiB body limit for the import endpoints.
   - Two steps: a preview that reads the file and suggests each statement's account from the last import, then an import naming an account for each statement. The server remembers each statement's account and options by its bank id and account number.
@@ -283,4 +304,87 @@ The model isn't in the repo, because the agents can read `spec/`. With a referen
 
 ## Appendix: draft sections
 
-Paste-ready text for the later rounds goes here, inside a four-backtick fence, until its round pastes it into `SPEC.md`. It's empty: section 20 was pasted for round 13.
+Paste-ready text for the later rounds goes here, inside a four-backtick fence, until its round pastes it into `SPEC.md`.
+
+The four drafts below are for rounds 17 to 20, planned with the human on 2026-12-03. Clause numbers assume they run in that order. Changes to existing clauses replace that clause's text; new clauses go at the end of section 15.
+
+### Round 17: skipped files (new clause 15.12)
+
+````
+15.12 `GET /skipped-files` lists the files the server skipped at startup (15.7), sorted by name, comparing the names' UTF-8 bytes. Each is an object with `file_name`, the file's name in the data directory, and `reason`, a non-empty string saying why, as its stderr line does. The reason's wording isn't specified. Without `MYBUDGET_DATA`, or when no file was skipped, the list is empty. It doesn't change while the server runs (15.11). How a name that isn't valid UTF-8 is written isn't specified.
+
+```
+(server started on a directory holding Household.sqlite, which it serves; Old.sqlite, whose
+schema version is newer than the server's; and Copy.sqlite and Copy 2.sqlite, which hold the same plan)
+GET /skipped-files
+→ 200
+[{"file_name": "Copy 2.sqlite", "reason": "another file also holds plan 3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37"},
+ {"file_name": "Copy.sqlite", "reason": "another file also holds plan 3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37"},
+ {"file_name": "Old.sqlite", "reason": "its schema version, 9, is newer than this server's, 4"}]
+```
+````
+
+### Round 18: schema version 5 (change to 15.8, new clause 15.13)
+
+In 15.8, after "a section that adds no new kind of data adds no version.", add:
+
+````
+A version may also change only how a file lays out the same data; this section's later clauses describe such versions.
+````
+
+New clause:
+
+````
+15.13 Schema version 5 holds the same data as version 4, laid out so that SQLite itself checks the links between rows. Migrating to version 4 drops nothing: going back up restores everything, and so does going from version 4 to 5 and back.
+````
+
+### Round 19: integer ids (changes to 3.5, 4.5 and 15.5, new clause 15.14)
+
+3.5, up to "Clients never percent-encode", becomes:
+
+````
+3.5 A plan's id is a random (version 4) UUID that the server generates, written in lowercase with hyphens, such as `3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37`. Every other id is a whole number, written as a string of decimal digits with no sign or leading zero, such as `"17"`. Each plan numbers each kind of object (accounts, payees, category groups, categories, transactions, and so on) separately, upwards in the order it creates them, so the same number can name an account and a payee, or objects in two plans. The first number a kind gets may be above 1, since the server keeps some numbers for itself. An id is never reused within its plan and kind, even after the thing it named is deleted. Ids go into paths as they are.
+````
+
+Keep the rest of 3.5 from "Clients never percent-encode", but replace its sentence "An id is never reused, even after the thing it named is deleted, and ids made by different servers don't collide, so a plan's file can move between them (section 15)." with:
+
+````
+A plan's file can move between servers (section 15): plan ids don't collide, and every other id is the plan's own.
+````
+
+4.5 becomes:
+
+````
+4.5 Everything in sections 5 onward belongs to one plan and lives under `/plans/{plan_id}/`. Its ids are numbered within that plan (3.5), so an id in a path or a body field names that plan's object of the kind the path or field expects. A path naming something the plan doesn't have returns 404, and a body field referring to it returns 400, even when another plan, or another kind of object, has that number.
+````
+
+In 15.5, "It serves the same data the earlier server did: the same ids, values and list orders." becomes:
+
+````
+It serves the same data the earlier server did: the same ids, values and list orders, except that upgrading a file to version 6 changes its ids once (15.14).
+````
+
+New clause:
+
+````
+15.14 Schema version 6 gives every object except the plan a whole-number id (3.5). Upgrading a file from version 5 or older numbers each kind of object in the order it was created, keeping every list order. The plan keeps its id, but every other id changes, so a client holding old ids must fetch them again. Migrating to version 5 drops nothing, and going back up to version 6 gives every object the id it had.
+````
+
+### Round 20: ids as JSON numbers (changes to 3.5, 7.7 and examples)
+
+In 3.5, "Every other id is a whole number, written as a string of decimal digits with no sign or leading zero, such as `"17"`." becomes:
+
+````
+Every other id is a whole number. In a body it is a JSON integer, such as `17`, written without a sign, fraction or exponent; in a path or query parameter it is written in decimal digits with no sign or leading zero. An id of any other JSON type or form returns 400 in a body, and names nothing in a path (404).
+````
+
+7.7 becomes:
+
+````
+7.7 Inflow: Ready to Assign isn't a category object. A transaction is categorized to it with the category id `1`, which no other category ever has. No group lists it, and `GET /plans/{plan_id}/categories/1` returns 404.
+````
+
+Then, throughout `SPEC.md`:
+- Every quoted id placeholder in examples except `"PLAN_ID"` loses its quotes. Run `perl -pi -e 's/"([A-Z][A-Z0-9_]*_ID)"/$1 eq "PLAN_ID" ? "\"$1\"" : $1/ge' spec/SPEC.md`, then read the diff.
+- Every `"category_id": "ready_to_assign"` becomes `"category_id": 1`.
+- Prose that uses `ready_to_assign` as a category id says "Ready to Assign (category `1`)" instead. That's in 5.3, 8.2, 11.6, 12.6, 13.1, 13.2, 14.2, section 16's example, 17.12, 20.2 and 20.5. The month field `ready_to_assign` is unchanged.
