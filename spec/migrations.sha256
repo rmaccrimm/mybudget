@@ -8,3 +8,5 @@ b210eeb7c2d782dce1a2c6df43e4d4459a5129636933131a563aefacc7011c1e  migrations/01-
 0114149d9d457834bc53654cfd450bab12e6afec00d89b8f9ddafe38661c36a8  migrations/04-pending-imports/up.sql
 17997fef0aa299e9af7bad60e0dea33d0d4cab9e0ee6e60362c9a095a4d97bcc  migrations/05-checked-links/down.sql
 0dfc62b2b4631ae51cff4ee99216623be12a495e8228ca08251c54aeca2616ad  migrations/05-checked-links/up.sql
+6b1d6e30c07525d47bb7f1f672c4249327f357f445b2146314c467a7cc2cd5f7  migrations/06-integer-ids/down.sql
+660d2b3dfab650bc74ac31a9d5de241122febb42c5ac7abfa327628d4341e0d8  migrations/06-integer-ids/up.sql
