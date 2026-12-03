@@ -7,27 +7,72 @@ db, out = sys.argv[1], sys.argv[2]
 conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
 
 ORDER = [
-    "plan", "category_groups", "categories", "category_targets", "assignment_history",
-    "accounts", "payees", "transactions", "subtransactions", "transaction_imports",
-    "account_import_ids", "import_options", "pending_imports", "fingerprints",
+    "plan", "category_group", "category", "category_target", "assignment_history",
+    "account", "payee", "transactions", "subtransaction", "import_file_transactions",
+    "import_option", "pending_file_import", "import_file_hash",
 ]
-tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
-ORDER += [t for t in tables if t not in ORDER]
+tables = [
+    r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+    )
+]
+ORDER = [t for t in ORDER if t in tables] + [t for t in tables if t not in ORDER]
 
-FK = {
-    ("accounts", "transfer_payee_id"), ("accounts", "payment_category_id"),
-    ("payees", "transfer_account_id"), ("categories", "group_id"),
-    ("categories", "payment_account_id"), ("transactions", "account_id"),
-    ("transactions", "payee_id"), ("transactions", "category_id"),
-    ("transactions", "transfer_account_id"), ("transactions", "transfer_transaction_id"),
-    ("subtransactions", "transaction_id"), ("subtransactions", "category_id"),
-    ("transaction_imports", "transaction_id"), ("account_import_ids", "account_id"),
-    ("import_options", "account_id"), ("assignment_history", "category_id"),
-    ("category_targets", "category_id"), ("pending_imports", "account_id"),
-}
-UNIQUE = {(t, "position") for t in tables} | {
-    ("import_options", c) for c in ("type", "bank_id", "account_number")
-}
+
+def columns(table):
+    """(name, type, not null, part of the primary key) for each column."""
+    return [
+        (name, ctype, bool(notnull), bool(pk))
+        for _, name, ctype, notnull, _, pk in conn.execute(f"PRAGMA table_info({table})")
+    ]
+
+
+def primary_key(table):
+    return [name for name, _, _, pk in columns(table) if pk]
+
+
+def unique_indexes(table):
+    """(columns, rule) for each unique index: UNIQUE columns and constraints and
+    CREATE UNIQUE INDEX. `rule` is None for a plain index on one column, and
+    otherwise how the schema states it, for a footer row under the table. An
+    expression in an index has no column name, so its columns list holds None."""
+    found = []
+    for _, index, unique, origin, partial in conn.execute(f"PRAGMA index_list({table})"):
+        if not unique or origin == "pk":
+            continue
+        cols = [r[2] for r in conn.execute(f"PRAGMA index_info({index})")]
+        if len(cols) == 1 and cols[0] is not None and not partial:
+            found.append((cols, None))
+            continue
+        sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND name=?", (index,)
+        ).fetchone()[0]
+        if sql:  # CREATE UNIQUE INDEX: keep what follows the table's name.
+            rule = "UNIQUE " + " ".join(sql.split(f" {table} ", 1)[1].split())
+        else:  # A UNIQUE constraint on several columns.
+            rule = f"UNIQUE ({', '.join(cols)})"
+        found.append((cols, rule))
+    return found
+
+
+def unique_sets(table):
+    """Each set of columns that is unique as a whole, the primary key included."""
+    sets = [cols for cols, _ in unique_indexes(table)]
+    pk = primary_key(table)
+    if pk:
+        sets.append(pk)
+    return sets
+
+
+# (parent, parent column, child, child column) for each declared foreign key.
+# A REFERENCES clause with no column names the parent's primary key.
+LINKS = []
+for t in tables:
+    for _, _, parent, frm, to, *_ in conn.execute(f"PRAGMA foreign_key_list({t})"):
+        LINKS.append((parent, to or primary_key(parent)[0], t, frm))
+FK = {(child, cc) for _, _, child, cc in LINKS}
+# Columns unique on their own; other unique indexes get a footer row.
+UNIQUE = {(t, cols[0]) for t in tables for cols, rule in unique_indexes(t) if rule is None}
 
 HEAD_BG, HEAD_FG = "#26215C", "#FFFFFF"
 ROW_A, ROW_B, BORDER = "#FFFFFF", "#F4F3FB", "#534AB7"
@@ -59,6 +104,12 @@ def label(table):
             f'<TD BGCOLOR="{bg}" ALIGN="LEFT" PORT="{name}_r">'
             f'<FONT COLOR="#5F5E5A">{ctype.lower()}{nullable}</FONT></TD></TR>'
         )
+    for _, rule in unique_indexes(table):
+        if rule:
+            rows.append(
+                f'<TR><TD COLSPAN="3" ALIGN="LEFT" BGCOLOR="{ROW_A}">'
+                f'<FONT COLOR="{KEY_FG["UK"]}" POINT-SIZE="10">{html.escape(rule, quote=False)}</FONT></TD></TR>'
+            )
     return (
         f'<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" '
         f'COLOR="{BORDER}">' + "".join(rows) + "</TABLE>>"
@@ -66,26 +117,18 @@ def label(table):
 
 
 ONE, ZERO_ONE, MANY = "teetee", "teeodot", "crowodot"
-# (parent, parent column, child, child column, parent end, child end, style)
-EDGES = [
-    ("category_groups", "id", "categories", "group_id", ONE, MANY, "solid"),
-    ("accounts", "transfer_payee_id", "payees", "id", ONE, ONE, "solid"),
-    ("accounts", "payment_category_id", "categories", "payment_account_id", ZERO_ONE, ZERO_ONE, "solid"),
-    ("accounts", "id", "transactions", "account_id", ONE, MANY, "solid"),
-    ("accounts", "id", "transactions", "transfer_account_id", ZERO_ONE, MANY, "solid"),
-    ("payees", "id", "transactions", "payee_id", ZERO_ONE, MANY, "solid"),
-    ("categories", "id", "transactions", "category_id", ZERO_ONE, MANY, "solid"),
-    ("transactions", "id", "subtransactions", "transaction_id", ONE, MANY, "solid"),
-    ("categories", "id", "subtransactions", "category_id", ZERO_ONE, MANY, "solid"),
-    ("transactions", "id", "transaction_imports", "transaction_id", ONE, ZERO_ONE, "solid"),
-    ("accounts", "id", "account_import_ids", "account_id", ONE, MANY, "solid"),
-    ("accounts", "id", "import_options", "account_id", ONE, MANY, "solid"),
-    ("accounts", "id", "pending_imports", "account_id", ZERO_ONE, MANY, "solid"),
-    ("categories", "id", "assignment_history", "category_id", ONE, MANY, "solid"),
-    ("categories", "id", "category_targets", "category_id", ONE, MANY, "solid"),
-    ("transaction_imports", "import_id", "account_import_ids", "import_id", "none", "none", "dashed"),
-    ("pending_imports", "sha256", "fingerprints", "sha256", "none", "none", "dashed"),
-]
+
+
+def edge_ends(child, column):
+    """The parent's end and the child's end of a link, from the child column:
+    a nullable column may name no parent, and a column unique on its own
+    names each parent at most once."""
+    info = {name: (notnull, pk) for name, _, notnull, pk in columns(child)}
+    notnull, pk = info[column]
+    parent_end = ONE if notnull or pk else ZERO_ONE
+    child_end = ZERO_ONE if [column] in unique_sets(child) else MANY
+    return parent_end, child_end
+
 
 lines = [
     "digraph plan_file {",
@@ -96,24 +139,25 @@ lines = [
 ]
 for t in ORDER:
     lines.append(f"  {t} [label={label(t)}];")
-for p, pc, c, cc, pend, cend, style in EDGES:
+for p, pc, c, cc in LINKS:
+    pend, cend = edge_ends(c, cc)
     # A table's link to itself loops on its right edge, clear of other tables.
     head = f"{c}:{cc}_r:e" if p == c else f"{c}:{cc}_l"
     tail = f"{p}:{pc}_r:e" if p == c else f"{p}:{pc}_r"
     lines.append(
-        f'  {tail} -> {head} [arrowtail={pend}, arrowhead={cend}, style={style}];'
+        f'  {tail} -> {head} [arrowtail={pend}, arrowhead={cend}];'
     )
 lines.append(
     '  legend [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" COLOR="#B4B2A9">'
     '<TR><TD ALIGN="LEFT"><B>Legend</B></TD></TR>'
     f'<TR><TD ALIGN="LEFT"><FONT COLOR="{KEY_FG["PK"]}"><B>PK</B></FONT> primary key   '
     f'<FONT COLOR="{KEY_FG["FK"]}"><B>FK</B></FONT> refers to another table   '
-    f'<FONT COLOR="{KEY_FG["UK"]}"><B>UK</B></FONT> unique</TD></TR>'
+    f'<FONT COLOR="{KEY_FG["UK"]}"><B>UK</B></FONT> unique; grey rows under a table are unique indexes over several columns or only some rows</TD></TR>'
     '<TR><TD ALIGN="LEFT">type? = may be NULL</TD></TR>'
     '<TR><TD ALIGN="LEFT">Line ends: bar = exactly one, circle+bar = zero or one, circle+crow = zero or many</TD></TR>'
-    '<TR><TD ALIGN="LEFT">Dashed = rows share a value; not checked by the server</TD></TR>'
-    '<TR><TD ALIGN="LEFT">No FOREIGN KEY constraints are declared; links are checked when the server loads the file</TD></TR>'
-    '<TR><TD ALIGN="LEFT">category_id may also be the text ready_to_assign</TD></TR>'
+    '<TR><TD ALIGN="LEFT">Links are FOREIGN KEY constraints, read from the file, checked at commit (DEFERRABLE INITIALLY DEFERRED), with no cascades</TD></TR>'
+    '<TR><TD ALIGN="LEFT">SQLite checks them only on connections with PRAGMA foreign_keys = ON; the server also runs PRAGMA foreign_key_check when it loads the file</TD></TR>'
+    '<TR><TD ALIGN="LEFT">category_group inflow and category ready_to_assign are fixed rows the migration creates; the API never lists them</TD></TR>'
     '<TR><TD ALIGN="LEFT">transactions.transfer_transaction_id is the id of the transfer\'s other half, which points back</TD></TR>'
     "</TABLE>>];"
 )
