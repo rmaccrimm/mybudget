@@ -310,6 +310,8 @@ The four drafts below are for rounds 17 to 20, planned with the human on 2026-12
 
 ### Round 17: skipped files (new clause 15.12)
 
+Pasted into `SPEC.md` for round 17, with one sentence added: files 15.5 ignores aren't listed.
+
 ````
 15.12 `GET /skipped-files` lists the files the server skipped at startup (15.7), sorted by name, comparing the names' UTF-8 bytes. Each is an object with `file_name`, the file's name in the data directory, and `reason`, a non-empty string saying why, as its stderr line does. The reason's wording isn't specified. Without `MYBUDGET_DATA`, or when no file was skipped, the list is empty. It doesn't change while the server runs (15.11). How a name that isn't valid UTF-8 is written isn't specified.
 

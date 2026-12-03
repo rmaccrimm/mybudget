@@ -725,6 +725,18 @@ $ mybudget-server migrate "<dir>/Household.sqlite" 1
 
 15.11 The server reads the directory only when it starts. What happens if plan files are added, changed, renamed or removed while it runs, or if two servers use the same directory at once, isn't specified.
 
+15.12 `GET /skipped-files` lists the files the server skipped at startup (15.7), sorted by name, comparing the names' UTF-8 bytes. Each is an object with `file_name`, the file's name in the data directory, and `reason`, a non-empty string saying why, as its stderr line does. The reason's wording isn't specified. Files 15.5 ignores, such as `notes.txt` or `Plan.SQLITE`, aren't listed. Without `MYBUDGET_DATA`, or when no file was skipped, the list is empty. It doesn't change while the server runs (15.11). How a name that isn't valid UTF-8 is written isn't specified.
+
+```
+(server started on a directory holding Household.sqlite, which it serves; Old.sqlite, whose
+schema version is newer than the server's; and Copy.sqlite and Copy 2.sqlite, which hold the same plan)
+GET /skipped-files
+→ 200
+[{"file_name": "Copy 2.sqlite", "reason": "another file also holds plan 3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37"},
+ {"file_name": "Copy.sqlite", "reason": "another file also holds plan 3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37"},
+ {"file_name": "Old.sqlite", "reason": "its schema version, 9, is newer than this server's, 4"}]
+```
+
 ## 16. Uncategorized transactions
 
 A bank doesn't know your categories, so a transaction can come in before it has one. It counts in the plan while it waits, as money in a category nothing was assigned to.
@@ -1220,4 +1232,4 @@ GET /plans/PLAN_ID/months/2026-11
 
 Visa now owes 45.00: its payment category holds 25.00, and the 20.00 of credit overspending is new debt. Without this section, the statement credit would only lower what Visa owes, and the payment would take Visa's payment category to -50.00, so October's Ready to Assign would be 800.00 and November's 750.00.
 
-<!-- Next: round 17, clause 15.12, then the schema rounds 18 to 20. Their drafts are in the appendix of spec/ROADMAP.md. -->
+<!-- Next: the schema rounds 18 to 20. Their drafts are in the appendix of spec/ROADMAP.md. -->
