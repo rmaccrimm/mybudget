@@ -79,7 +79,7 @@ GET /no-such-path
 
 When more than one applies, the first of `405`, `404`, `400`, `409` wins; `500` comes only after all of them are ruled out. What the server does with a request that isn't valid HTTP, such as one with `Content-Length: abc`, isn't specified.
 
-3.5 Ids are random (version 4) UUIDs that the server generates, written in lowercase with hyphens, such as `3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37`, so they go into paths as they are. Clients never percent-encode a path or a query parameter, and what the server does with one that is percent-encoded, or with a `+` in a query, isn't specified. When a query parameter appears more than once, each value is checked as if it were the only one, so any invalid value returns 400, and the last value counts. An id is never reused, even after the thing it named is deleted, and ids made by different servers don't collide, so a plan's file can move between them (section 15). Examples show ids as capitalised placeholders such as `"PLAN_ID"`; within one example, the same placeholder is the same id.
+3.5 A plan's id is a random (version 4) UUID that the server generates, written in lowercase with hyphens, such as `3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37`. Every other id is a whole number, written as a string of decimal digits with no sign or leading zero, such as `"17"`. Each plan numbers each kind of object (accounts, payees, category groups, categories, transactions, and so on) separately, upwards in the order it creates them, so the same number can name an account and a payee, or objects in two plans. The first number a kind gets may be above 1, since the server keeps some numbers for itself. An id is never reused within its plan and kind, even after the thing it named is deleted. Ids go into paths as they are. Clients never percent-encode a path or a query parameter, and what the server does with one that is percent-encoded, or with a `+` in a query, isn't specified. When a query parameter appears more than once, each value is checked as if it were the only one, so any invalid value returns 400, and the last value counts. A plan's file can move between servers (section 15): plan ids don't collide, and every other id is the plan's own. Examples show ids as capitalised placeholders such as `"PLAN_ID"`; within one example, the same placeholder is the same id.
 
 3.6 A response object has every field its examples show. A field with no value is `null`, never left out. Responses may carry fields this spec doesn't mention. Request fields an endpoint doesn't define are ignored, and so are query parameters it doesn't define. A request field the endpoint does define is checked whenever it's present, even when another field leaves its value unused: an invalid value returns 400.
 
@@ -134,7 +134,7 @@ DELETE /plans/PLAN_ID
 → 204
 ```
 
-4.5 Everything in sections 5 onward belongs to one plan and lives under `/plans/{plan_id}/`. A path naming something that belongs to another plan returns 404, and a body field referring to it returns 400, exactly as if it didn't exist.
+4.5 Everything in sections 5 onward belongs to one plan and lives under `/plans/{plan_id}/`. Its ids are numbered within that plan (3.5), so an id in a path or a body field names that plan's object of the kind the path or field expects. A path naming something the plan doesn't have returns 404, and a body field referring to it returns 400, even when another plan, or another kind of object, has that number.
 
 ## 5. Accounts
 
@@ -693,7 +693,7 @@ Without `MYBUDGET_DATA`, the server keeps its data only in memory, as the earlie
 
 15.4 When a plan's name changes (4.3), its file is renamed as 15.2 names it, except that the plan's own file never counts as a clash: renaming `Household` to `household` gives `household.sqlite`. If the new safe name is exactly the old one, the file keeps its name, suffix included. Deleting a plan (4.4) deletes its file.
 
-15.5 A server started on a directory serves the plans in every file there whose name ends in `.sqlite`, in lowercase, and ignores other files. A file whose name ends in `.SQLITE` or another mix of case is ignored, though its name can still clash with a plan file's (15.2). It serves the same data the earlier server did: the same ids, values and list orders. 4.2's "oldest first" uses a creation time kept in each plan's file. A change is saved before the response to the request that made it, so it survives the server being killed (`SIGKILL`) at any point afterwards.
+15.5 A server started on a directory serves the plans in every file there whose name ends in `.sqlite`, in lowercase, and ignores other files. A file whose name ends in `.SQLITE` or another mix of case is ignored, though its name can still clash with a plan file's (15.2). It serves the same data the earlier server did: the same ids, values and list orders, except that upgrading a file to version 6 changes its ids once (15.14). 4.2's "oldest first" uses a creation time kept in each plan's file. A change is saved before the response to the request that made it, so it survives the server being killed (`SIGKILL`) at any point afterwards.
 
 ```
 (server started with MYBUDGET_DATA=<dir>)
@@ -738,6 +738,8 @@ GET /skipped-files
 ```
 
 15.13 Schema version 5 holds the same data as version 4, laid out so that SQLite itself checks the links between rows. Migrating to version 4 drops nothing: going back up restores everything, and so does going from version 4 to 5 and back.
+
+15.14 Schema version 6 gives every object except the plan a whole-number id (3.5). Upgrading a file from version 5 or older numbers each kind of object in the order it was created, keeping every list order. The plan keeps its id, but every other id changes, so a client holding old ids must fetch them again. Migrating to version 5 drops nothing, and going back up to version 6 gives every object the id it had.
 
 ## 16. Uncategorized transactions
 
@@ -1234,4 +1236,4 @@ GET /plans/PLAN_ID/months/2026-11
 
 Visa now owes 45.00: its payment category holds 25.00, and the 20.00 of credit overspending is new debt. Without this section, the statement credit would only lower what Visa owes, and the payment would take Visa's payment category to -50.00, so October's Ready to Assign would be 800.00 and November's 750.00.
 
-<!-- Next: the schema rounds 19 and 20. Their drafts are in the appendix of spec/ROADMAP.md. -->
+<!-- Next: round 20, ids as JSON numbers. Its draft is in the appendix of spec/ROADMAP.md. -->

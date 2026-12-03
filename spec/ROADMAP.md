@@ -349,6 +349,8 @@ New clause:
 
 ### Round 19: integer ids (changes to 3.5, 4.5 and 15.5, new clause 15.14)
 
+Pasted into `SPEC.md` for round 19 as drafted.
+
 3.5, up to "Clients never percent-encode", becomes:
 
 ````
