@@ -79,7 +79,7 @@ GET /no-such-path
 
 When more than one applies, the first of `405`, `404`, `400`, `409` wins; `500` comes only after all of them are ruled out. What the server does with a request that isn't valid HTTP, such as one with `Content-Length: abc`, isn't specified.
 
-3.5 A plan's id is a random (version 4) UUID that the server generates, written in lowercase with hyphens, such as `3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37`. Every other id is a whole number, written as a string of decimal digits with no sign or leading zero, such as `"17"`. Each plan numbers each kind of object (accounts, payees, category groups, categories, transactions, and so on) separately, upwards in the order it creates them, so the same number can name an account and a payee, or objects in two plans. A plan's numbers depend only on what has happened in that plan. The first number a kind gets may be above 1, since the server keeps some numbers for itself. An id is never reused within its plan and kind, even after the thing it named is deleted. Ids go into paths as they are. Clients never percent-encode a path or a query parameter, and what the server does with one that is percent-encoded, or with a `+` in a query, isn't specified. When a query parameter appears more than once, each value is checked as if it were the only one, so any invalid value returns 400, and the last value counts. A plan's file can move between servers (section 15): plan ids don't collide, and every other id is the plan's own. Examples show ids as capitalised placeholders such as `"PLAN_ID"`; within one example, the same placeholder is the same id.
+3.5 A plan's id is a random (version 4) UUID that the server generates, written in lowercase with hyphens, such as `3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37`. Every other id is a whole number. In a body it is a JSON integer, such as `17`, written without a sign, fraction or exponent; in a path or query parameter it is written in decimal digits with no sign or leading zero. An id of any other JSON type or form returns 400 in a body, and names nothing in a path (404). Each plan numbers each kind of object (accounts, payees, category groups, categories, transactions, and so on) separately, upwards in the order it creates them, so the same number can name an account and a payee, or objects in two plans. A plan's numbers depend only on what has happened in that plan. The first number a kind gets may be above 1, since the server keeps some numbers for itself. An id is never reused within its plan and kind, even after the thing it named is deleted. Ids go into paths as they are. Clients never percent-encode a path or a query parameter, and what the server does with one that is percent-encoded, or with a `+` in a query, isn't specified. When a query parameter appears more than once, each value is checked as if it were the only one, so any invalid value returns 400, and the last value counts. A plan's file can move between servers (section 15): plan ids don't collide, and every other id is the plan's own. Examples show ids as capitalised placeholders such as `"PLAN_ID"`; within one example, the same placeholder is the same id.
 
 3.6 A response object has every field its examples show. A field with no value is `null`, never left out. Responses may carry fields this spec doesn't mention. Request fields an endpoint doesn't define are ignored, and so are query parameters it doesn't define. A request field the endpoint does define is checked whenever it's present, even when another field leaves its value unused: an invalid value returns 400.
 
@@ -152,12 +152,12 @@ Cash and credit accounts are on budget (`"on_budget": true`): their transactions
 POST /plans/PLAN_ID/accounts
 {"name": "Checking", "type": "checking", "starting_balance": 2500000, "starting_date": "2026-10-01"}
 → 201
-{"id": "CHECKING_ID", "name": "Checking", "type": "checking", "on_budget": true, "closed": false,
+{"id": CHECKING_ID, "name": "Checking", "type": "checking", "on_budget": true, "closed": false,
  "note": null, "balance": 2500000, "cleared_balance": 2500000, "uncleared_balance": 0,
- "transfer_payee_id": "CHECKING_PAYEE_ID", "payment_category_id": null}
+ "transfer_payee_id": CHECKING_PAYEE_ID, "payment_category_id": null}
 ```
 
-5.3 A non-zero starting balance creates the account's first transaction. It is dated `starting_date`, has amount `starting_balance` and the payee named `Starting Balance` (found or created as in 6.5), memo `null`, `cleared` `"cleared"`, `approved` true and no flag. In an on-budget account its category is `ready_to_assign`; in a tracking account it has none. A zero starting balance creates no transaction.
+5.3 A non-zero starting balance creates the account's first transaction. It is dated `starting_date`, has amount `starting_balance` and the payee named `Starting Balance` (found or created as in 6.5), memo `null`, `cleared` `"cleared"`, `approved` true and no flag. In an on-budget account its category is Ready to Assign (category `1`); in a tracking account it has none. A zero starting balance creates no transaction.
 
 5.4 `balance` is the sum of the amounts of the account's transactions. `cleared_balance` is the sum over those whose `cleared` is `"cleared"` or `"reconciled"`, and `uncleared_balance` the sum over those that are `"uncleared"`. A split transaction counts once, with its own amount.
 
@@ -167,9 +167,9 @@ POST /plans/PLAN_ID/accounts
 POST /plans/PLAN_ID/accounts
 {"name": "Visa", "type": "creditCard", "starting_balance": -350000, "starting_date": "2026-10-01"}
 → 201
-{"id": "VISA_ID", "name": "Visa", "type": "creditCard", "on_budget": true, "closed": false,
+{"id": VISA_ID, "name": "Visa", "type": "creditCard", "on_budget": true, "closed": false,
  "note": null, "balance": -350000, "cleared_balance": -350000, "uncleared_balance": 0,
- "transfer_payee_id": "VISA_PAYEE_ID", "payment_category_id": "VISA_PAYMENT_ID"}
+ "transfer_payee_id": VISA_PAYEE_ID, "payment_category_id": VISA_PAYMENT_ID}
 ```
 
 5.6 `GET /plans/{plan_id}/accounts` lists the plan's accounts, oldest first. `GET /plans/{plan_id}/accounts/{account_id}` returns one. For a plan whose only account is 5.2's Checking:
@@ -177,9 +177,9 @@ POST /plans/PLAN_ID/accounts
 ```
 GET /plans/PLAN_ID/accounts
 → 200
-[{"id": "CHECKING_ID", "name": "Checking", "type": "checking", "on_budget": true, "closed": false,
+[{"id": CHECKING_ID, "name": "Checking", "type": "checking", "on_budget": true, "closed": false,
   "note": null, "balance": 2500000, "cleared_balance": 2500000, "uncleared_balance": 0,
-  "transfer_payee_id": "CHECKING_PAYEE_ID", "payment_category_id": null}]
+  "transfer_payee_id": CHECKING_PAYEE_ID, "payment_category_id": null}]
 ```
 
 5.7 `PATCH /plans/{plan_id}/accounts/{account_id}` can change `name`, `note` and `closed`; a `type` other than the account's returns 400 (5.1). Renaming an account renames its transfer payee and its payment category to match.
@@ -188,9 +188,9 @@ GET /plans/PLAN_ID/accounts
 PATCH /plans/PLAN_ID/accounts/VISA_ID
 {"name": "Visa Gold"}
 → 200
-{"id": "VISA_ID", "name": "Visa Gold", "type": "creditCard", "on_budget": true, "closed": false,
+{"id": VISA_ID, "name": "Visa Gold", "type": "creditCard", "on_budget": true, "closed": false,
  "note": null, "balance": -350000, "cleared_balance": -350000, "uncleared_balance": 0,
- "transfer_payee_id": "VISA_PAYEE_ID", "payment_category_id": "VISA_PAYMENT_ID"}
+ "transfer_payee_id": VISA_PAYEE_ID, "payment_category_id": VISA_PAYMENT_ID}
 ```
 
 5.8 Setting `closed` to true on an open account returns 409 unless its `balance` is 0. A closed account still takes transactions, and can be reopened at any time.
@@ -210,8 +210,8 @@ DELETE /plans/PLAN_ID/accounts/VISA_ID
 ```
 GET /plans/PLAN_ID/payees
 → 200
-[{"id": "CHECKING_PAYEE_ID", "name": "Transfer : Checking", "transfer_account_id": "CHECKING_ID"},
- {"id": "STARTING_BALANCE_ID", "name": "Starting Balance", "transfer_account_id": null}]
+[{"id": CHECKING_PAYEE_ID, "name": "Transfer : Checking", "transfer_account_id": CHECKING_ID},
+ {"id": STARTING_BALANCE_ID, "name": "Starting Balance", "transfer_account_id": null}]
 ```
 
 6.2 `POST /plans/{plan_id}/payees` creates a payee from `name`. Payees that aren't transfer payees have unique names, compared exactly (case matters): a name one of them already has returns 409.
@@ -220,7 +220,7 @@ GET /plans/PLAN_ID/payees
 POST /plans/PLAN_ID/payees
 {"name": "Corner Shop"}
 → 201
-{"id": "CORNER_SHOP_ID", "name": "Corner Shop", "transfer_account_id": null}
+{"id": CORNER_SHOP_ID, "name": "Corner Shop", "transfer_account_id": null}
 ```
 
 6.3 `PATCH /plans/{plan_id}/payees/{payee_id}` can change `name`, under the same rule; a payee keeping its own name isn't a conflict. A `PATCH` with `name` on a transfer payee returns 400, because its name follows its account (5.7).
@@ -229,7 +229,7 @@ POST /plans/PLAN_ID/payees
 PATCH /plans/PLAN_ID/payees/CORNER_SHOP_ID
 {"name": "Corner Shop Ltd"}
 → 200
-{"id": "CORNER_SHOP_ID", "name": "Corner Shop Ltd", "transfer_account_id": null}
+{"id": CORNER_SHOP_ID, "name": "Corner Shop Ltd", "transfer_account_id": null}
 ```
 
 6.4 `DELETE /plans/{plan_id}/payees/{payee_id}` returns 400 for a transfer payee and 409 for a payee that any transaction uses. Otherwise it deletes the payee.
@@ -254,11 +254,11 @@ DELETE /plans/PLAN_ID/payees/CORNER_SHOP_ID
 ```
 GET /plans/PLAN_ID/categories
 → 200
-[{"id": "CCP_GROUP_ID", "name": "Credit Card Payments", "hidden": false, "internal": true,
-  "categories": [{"id": "VISA_PAYMENT_ID", "group_id": "CCP_GROUP_ID", "name": "Visa",
-                  "hidden": false, "note": null, "payment_account_id": "VISA_ID"}]},
- {"id": "BILLS_ID", "name": "Bills", "hidden": false, "internal": false,
-  "categories": [{"id": "RENT_ID", "group_id": "BILLS_ID", "name": "Rent",
+[{"id": CCP_GROUP_ID, "name": "Credit Card Payments", "hidden": false, "internal": true,
+  "categories": [{"id": VISA_PAYMENT_ID, "group_id": CCP_GROUP_ID, "name": "Visa",
+                  "hidden": false, "note": null, "payment_account_id": VISA_ID}]},
+ {"id": BILLS_ID, "name": "Bills", "hidden": false, "internal": false,
+  "categories": [{"id": RENT_ID, "group_id": BILLS_ID, "name": "Rent",
                   "hidden": false, "note": null, "payment_account_id": null}]}]
 ```
 
@@ -270,7 +270,7 @@ GET /plans/PLAN_ID/categories
 POST /plans/PLAN_ID/category_groups
 {"name": "Bills"}
 → 201
-{"id": "BILLS_ID", "name": "Bills", "hidden": false, "internal": false, "categories": []}
+{"id": BILLS_ID, "name": "Bills", "hidden": false, "internal": false, "categories": []}
 ```
 
 7.4 `GET /plans/{plan_id}/category_groups/{group_id}` returns a group with its categories. `PATCH` on it can change `name` and `hidden`, and move it with `position` (7.10). `DELETE` on it deletes it, but returns 409 while it has categories. A `PATCH` with `name`, `hidden` or `position` on the internal group returns 400, and so does a `DELETE` of it.
@@ -279,8 +279,8 @@ POST /plans/PLAN_ID/category_groups
 PATCH /plans/PLAN_ID/category_groups/BILLS_ID
 {"hidden": true}
 → 200
-{"id": "BILLS_ID", "name": "Bills", "hidden": true, "internal": false,
- "categories": [{"id": "RENT_ID", "group_id": "BILLS_ID", "name": "Rent",
+{"id": BILLS_ID, "name": "Bills", "hidden": true, "internal": false,
+ "categories": [{"id": RENT_ID, "group_id": BILLS_ID, "name": "Rent",
                  "hidden": false, "note": null, "payment_account_id": null}]}
 ```
 
@@ -288,9 +288,9 @@ PATCH /plans/PLAN_ID/category_groups/BILLS_ID
 
 ```
 POST /plans/PLAN_ID/categories
-{"group_id": "BILLS_ID", "name": "Rent"}
+{"group_id": BILLS_ID, "name": "Rent"}
 → 201
-{"id": "RENT_ID", "group_id": "BILLS_ID", "name": "Rent", "hidden": false, "note": null,
+{"id": RENT_ID, "group_id": BILLS_ID, "name": "Rent", "hidden": false, "note": null,
  "payment_account_id": null}
 ```
 
@@ -298,13 +298,13 @@ POST /plans/PLAN_ID/categories
 
 ```
 PATCH /plans/PLAN_ID/categories/RENT_ID
-{"group_id": "HOUSING_ID", "note": "due on the 1st"}
+{"group_id": HOUSING_ID, "note": "due on the 1st"}
 → 200
-{"id": "RENT_ID", "group_id": "HOUSING_ID", "name": "Rent", "hidden": false,
+{"id": RENT_ID, "group_id": HOUSING_ID, "name": "Rent", "hidden": false,
  "note": "due on the 1st", "payment_account_id": null}
 ```
 
-7.7 Inflow: Ready to Assign isn't a category object. A transaction is categorized to it with the category id `ready_to_assign`, which no generated id ever equals. No group lists it, and `GET /plans/{plan_id}/categories/ready_to_assign` returns 404.
+7.7 Inflow: Ready to Assign isn't a category object. A transaction is categorized to it with the category id `1`, which no other category ever has. No group lists it, and `GET /plans/{plan_id}/categories/1` returns 404.
 
 7.8 Hidden categories and groups behave exactly like visible ones; `hidden` is for clients.
 
@@ -316,14 +316,14 @@ Bills holds Rent, Power and Water, in that order, and Housing holds Mortgage:
 PATCH /plans/PLAN_ID/categories/WATER_ID
 {"position": 0}
 → 200
-{"id": "WATER_ID", "group_id": "BILLS_ID", "name": "Water", "hidden": false, "note": null,
+{"id": WATER_ID, "group_id": BILLS_ID, "name": "Water", "hidden": false, "note": null,
  "payment_account_id": null, "target": null}
 
 (Bills now holds Water, Rent and Power)
 PATCH /plans/PLAN_ID/categories/RENT_ID
-{"group_id": "HOUSING_ID", "position": 0}
+{"group_id": HOUSING_ID, "position": 0}
 → 200
-{"id": "RENT_ID", "group_id": "HOUSING_ID", "name": "Rent", "hidden": false, "note": null,
+{"id": RENT_ID, "group_id": HOUSING_ID, "name": "Rent", "hidden": false, "note": null,
  "payment_account_id": null, "target": null}
 
 (Bills now holds Water and Power, and Housing holds Rent and Mortgage. Bills has one other
@@ -342,7 +342,7 @@ The plan's own groups are Bills, Housing and Fun, in that order:
 PATCH /plans/PLAN_ID/category_groups/FUN_ID
 {"position": 0}
 → 200
-{"id": "FUN_ID", "name": "Fun", "hidden": false, "internal": false, "categories": []}
+{"id": FUN_ID, "name": "Fun", "hidden": false, "internal": false, "categories": []}
 
 GET /plans/PLAN_ID/categories
 → 200
@@ -364,29 +364,29 @@ GET /plans/PLAN_ID/categories
 
 ```
 POST /plans/PLAN_ID/transactions
-{"account_id": "CHECKING_ID", "date": "2026-10-04", "amount": -120000,
- "payee_name": "Corner Shop", "category_id": "GROCERIES_ID", "memo": "weekly shop"}
+{"account_id": CHECKING_ID, "date": "2026-10-04", "amount": -120000,
+ "payee_name": "Corner Shop", "category_id": GROCERIES_ID, "memo": "weekly shop"}
 → 201
-{"id": "SHOP_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-04", "amount": -120000,
- "payee_id": "CORNER_SHOP_ID", "category_id": "GROCERIES_ID", "memo": "weekly shop",
+{"id": SHOP_TXN_ID, "account_id": CHECKING_ID, "date": "2026-10-04", "amount": -120000,
+ "payee_id": CORNER_SHOP_ID, "category_id": GROCERIES_ID, "memo": "weekly shop",
  "cleared": "uncleared", "approved": true, "flag_color": null,
  "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": []}
 ```
 
 8.2 For a transaction that is neither a transfer (section 9) nor a split (section 10), `category_id` depends on the account:
 
-- In an on-budget account it is a user category's id, `ready_to_assign`, or `null`, the default, which leaves the transaction uncategorized (section 16). In a cash account, `ready_to_assign` marks income. In a credit account it marks a change in what's owed that doesn't touch the plan, such as a statement credit, except for any part that takes the card above 0, which is income (section 20).
+- In an on-budget account it is a user category's id, `1` for Ready to Assign (7.7), or `null`, the default, which leaves the transaction uncategorized (section 16). In a cash account, Ready to Assign marks income. In a credit account it marks a change in what's owed that doesn't touch the plan, such as a statement credit, except for any part that takes the card above 0, which is income (section 20).
 - In a tracking account it must be `null` or absent.
 
 A payment category's id is never allowed. Anything else returns 400.
 
 ```
 POST /plans/PLAN_ID/transactions
-{"account_id": "CHECKING_ID", "date": "2026-10-15", "amount": 1800000, "payee_name": "Employer",
- "category_id": "ready_to_assign"}
+{"account_id": CHECKING_ID, "date": "2026-10-15", "amount": 1800000, "payee_name": "Employer",
+ "category_id": 1}
 → 201
-{"id": "PAY_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-15", "amount": 1800000,
- "payee_id": "EMPLOYER_ID", "category_id": "ready_to_assign", "memo": null,
+{"id": PAY_TXN_ID, "account_id": CHECKING_ID, "date": "2026-10-15", "amount": 1800000,
+ "payee_id": EMPLOYER_ID, "category_id": 1, "memo": null,
  "cleared": "uncleared", "approved": true, "flag_color": null,
  "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": []}
 ```
@@ -409,8 +409,8 @@ For a plan holding 5.2's Checking and the transactions in 8.1 and 8.2:
 ```
 GET /plans/PLAN_ID/transactions?account_id=CHECKING_ID&since_date=2026-10-02&until_date=2026-10-10
 → 200
-[{"id": "SHOP_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-04", "amount": -120000,
-  "payee_id": "CORNER_SHOP_ID", "category_id": "GROCERIES_ID", "memo": "weekly shop",
+[{"id": SHOP_TXN_ID, "account_id": CHECKING_ID, "date": "2026-10-04", "amount": -120000,
+  "payee_id": CORNER_SHOP_ID, "category_id": GROCERIES_ID, "memo": "weekly shop",
   "cleared": "uncleared", "approved": true, "flag_color": null,
   "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": []}]
 ```
@@ -424,8 +424,8 @@ GET /plans/PLAN_ID/transactions?account_id=CHECKING_ID&since_date=2026-10-02&unt
 PATCH /plans/PLAN_ID/transactions/SHOP_TXN_ID
 {"cleared": "cleared", "flag_color": "green"}
 → 200
-{"id": "SHOP_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-04", "amount": -120000,
- "payee_id": "CORNER_SHOP_ID", "category_id": "GROCERIES_ID", "memo": "weekly shop",
+{"id": SHOP_TXN_ID, "account_id": CHECKING_ID, "date": "2026-10-04", "amount": -120000,
+ "payee_id": CORNER_SHOP_ID, "category_id": GROCERIES_ID, "memo": "weekly shop",
  "cleared": "cleared", "approved": true, "flag_color": "green",
  "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": []}
 ```
@@ -443,19 +443,19 @@ DELETE /plans/PLAN_ID/transactions/SHOP_TXN_ID
 
 ```
 POST /plans/PLAN_ID/transactions
-{"account_id": "CHECKING_ID", "date": "2026-10-05", "amount": -500000, "payee_id": "SAVINGS_PAYEE_ID"}
+{"account_id": CHECKING_ID, "date": "2026-10-05", "amount": -500000, "payee_id": SAVINGS_PAYEE_ID}
 → 201
-{"id": "OUT_ID", "account_id": "CHECKING_ID", "date": "2026-10-05", "amount": -500000,
- "payee_id": "SAVINGS_PAYEE_ID", "category_id": null, "memo": null,
+{"id": OUT_ID, "account_id": CHECKING_ID, "date": "2026-10-05", "amount": -500000,
+ "payee_id": SAVINGS_PAYEE_ID, "category_id": null, "memo": null,
  "cleared": "uncleared", "approved": true, "flag_color": null,
- "transfer_account_id": "SAVINGS_ID", "transfer_transaction_id": "IN_ID", "subtransactions": []}
+ "transfer_account_id": SAVINGS_ID, "transfer_transaction_id": IN_ID, "subtransactions": []}
 
 GET /plans/PLAN_ID/transactions/IN_ID
 → 200
-{"id": "IN_ID", "account_id": "SAVINGS_ID", "date": "2026-10-05", "amount": 500000,
- "payee_id": "CHECKING_PAYEE_ID", "category_id": null, "memo": null,
+{"id": IN_ID, "account_id": SAVINGS_ID, "date": "2026-10-05", "amount": 500000,
+ "payee_id": CHECKING_PAYEE_ID, "category_id": null, "memo": null,
  "cleared": "uncleared", "approved": true, "flag_color": null,
- "transfer_account_id": "CHECKING_ID", "transfer_transaction_id": "OUT_ID", "subtransactions": []}
+ "transfer_account_id": CHECKING_ID, "transfer_transaction_id": OUT_ID, "subtransactions": []}
 ```
 
 9.2 A transfer from an account to itself returns 400, and so does a transfer with a non-empty `subtransactions` array.
@@ -477,16 +477,16 @@ GET /plans/PLAN_ID/transactions/IN_ID
 
 ```
 POST /plans/PLAN_ID/transactions
-{"account_id": "CHECKING_ID", "date": "2026-10-06", "amount": -90000, "payee_name": "Megastore",
- "subtransactions": [{"amount": -60000, "category_id": "GROCERIES_ID"},
-                     {"amount": -30000, "category_id": "HOUSEHOLD_ID", "memo": "light bulbs"}]}
+{"account_id": CHECKING_ID, "date": "2026-10-06", "amount": -90000, "payee_name": "Megastore",
+ "subtransactions": [{"amount": -60000, "category_id": GROCERIES_ID},
+                     {"amount": -30000, "category_id": HOUSEHOLD_ID, "memo": "light bulbs"}]}
 → 201
-{"id": "SPLIT_ID", "account_id": "CHECKING_ID", "date": "2026-10-06", "amount": -90000,
- "payee_id": "MEGASTORE_ID", "category_id": null, "memo": null,
+{"id": SPLIT_ID, "account_id": CHECKING_ID, "date": "2026-10-06", "amount": -90000,
+ "payee_id": MEGASTORE_ID, "category_id": null, "memo": null,
  "cleared": "uncleared", "approved": true, "flag_color": null,
  "transfer_account_id": null, "transfer_transaction_id": null,
- "subtransactions": [{"amount": -60000, "category_id": "GROCERIES_ID", "memo": null},
-                     {"amount": -30000, "category_id": "HOUSEHOLD_ID", "memo": "light bulbs"}]}
+ "subtransactions": [{"amount": -60000, "category_id": GROCERIES_ID, "memo": null},
+                     {"amount": -30000, "category_id": HOUSEHOLD_ID, "memo": "light bulbs"}]}
 ```
 
 10.2 Each subtransaction's `category_id` follows 8.2 for the transaction's account, except that it can't be `null`: a subtransaction is never uncategorized. Splits aren't allowed in tracking accounts (400).
@@ -501,13 +501,13 @@ Every month, the plan's money is either assigned to categories or Ready to Assig
 
 11.1 A line is a transaction in an on-budget account that isn't a split, or one subtransaction of a split in an on-budget account. A line has its transaction's account and date. Only lines affect the plan; transactions in tracking accounts never do.
 
-11.2 Each category has an assigned amount for every month, 0 until set. `PATCH /plans/{plan_id}/months/{month}/categories/{category_id}` with `assigned` sets it, for a user or a payment category. `assigned` is an amount (3.7), may be negative, and isn't nullable. The response is the category's month entry (11.3). `ready_to_assign` isn't a category here: that path returns 404.
+11.2 Each category has an assigned amount for every month, 0 until set. `PATCH /plans/{plan_id}/months/{month}/categories/{category_id}` with `assigned` sets it, for a user or a payment category. `assigned` is an amount (3.7), may be negative, and isn't nullable. The response is the category's month entry (11.3). Ready to Assign (category `1`) isn't a category here: that path returns 404.
 
 ```
 PATCH /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID
 {"assigned": 400000}
 → 200
-{"category_id": "GROCERIES_ID", "assigned": 400000, "activity": 0, "available": 400000,
+{"category_id": GROCERIES_ID, "assigned": 400000, "activity": 0, "available": 400000,
  "cash_overspending": 0, "credit_overspending": 0}
 ```
 
@@ -516,7 +516,7 @@ PATCH /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID
 ```
 GET /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID
 → 200
-{"category_id": "GROCERIES_ID", "assigned": 400000, "activity": 0, "available": 400000,
+{"category_id": GROCERIES_ID, "assigned": 400000, "activity": 0, "available": 400000,
  "cash_overspending": 0, "credit_overspending": 0}
 ```
 
@@ -526,7 +526,7 @@ GET /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID
 
 11.6 `GET /plans/{plan_id}/months/{month}` returns the month:
 
-- `income`: the sum of the amounts of the month's lines in cash accounts categorized to `ready_to_assign`, and of the cash parts of such lines in credit accounts (20.2).
+- `income`: the sum of the amounts of the month's lines in cash accounts categorized to Ready to Assign (category `1`), and of the cash parts of such lines in credit accounts (20.2).
 - `cash_advances`: see 12.5, 20.3 and 20.4; 0 without credit accounts.
 - `assigned`: the sum of every category's `assigned` for the month.
 - `activity`: the sum of every user category's `activity` for the month.
@@ -552,11 +552,11 @@ GET /plans/PLAN_ID/months/2026-10
  "activity": -200000, "cash_overspending_last_month": 0, "left_over_from_last_month": 0,
  "assigned_in_future": 1200000, "ready_to_assign": 150000,
  "categories": [
-  {"category_id": "GROCERIES_ID", "assigned": 400000, "activity": -120000, "available": 280000,
+  {"category_id": GROCERIES_ID, "assigned": 400000, "activity": -120000, "available": 280000,
    "cash_overspending": 0, "credit_overspending": 0},
-  {"category_id": "RENT_ID", "assigned": 1200000, "activity": 0, "available": 1200000,
+  {"category_id": RENT_ID, "assigned": 1200000, "activity": 0, "available": 1200000,
    "cash_overspending": 0, "credit_overspending": 0},
-  {"category_id": "DINING_ID", "assigned": 50000, "activity": -80000, "available": -30000,
+  {"category_id": DINING_ID, "assigned": 50000, "activity": -80000, "available": -30000,
    "cash_overspending": 30000, "credit_overspending": 0}]}
 
 GET /plans/PLAN_ID/months/2026-11
@@ -565,11 +565,11 @@ GET /plans/PLAN_ID/months/2026-11
  "activity": 0, "cash_overspending_last_month": 30000, "left_over_from_last_month": 1350000,
  "assigned_in_future": 0, "ready_to_assign": 120000,
  "categories": [
-  {"category_id": "GROCERIES_ID", "assigned": 0, "activity": 0, "available": 280000,
+  {"category_id": GROCERIES_ID, "assigned": 0, "activity": 0, "available": 280000,
    "cash_overspending": 0, "credit_overspending": 0},
-  {"category_id": "RENT_ID", "assigned": 1200000, "activity": 0, "available": 2400000,
+  {"category_id": RENT_ID, "assigned": 1200000, "activity": 0, "available": 2400000,
    "cash_overspending": 0, "credit_overspending": 0},
-  {"category_id": "DINING_ID", "assigned": 0, "activity": 0, "available": 0,
+  {"category_id": DINING_ID, "assigned": 0, "activity": 0, "available": 0,
    "cash_overspending": 0, "credit_overspending": 0}]}
 ```
 
@@ -587,7 +587,7 @@ When you spend on a credit card from a category that has the money, that money m
 
 12.5 In a transfer between a cash account and a credit account, the credit account's half decides what happens, through its credit part (20.1), which is the whole half unless the card is in credit. A positive credit part is a payment: it comes off the payment category (12.4). A negative credit part is a cash advance: its size counts in the month's `cash_advances`, so it adds to Ready to Assign. The cash part changes nothing (20.3).
 
-12.6 Lines in a credit account categorized to `ready_to_assign`, and transfers between two credit accounts or between two cash accounts, change no category and don't change Ready to Assign. A card in credit is the exception: the parts of such lines above a zero balance are income (20.2), and a transfer between two cards that moves money between credit and debt is a payment or a cash advance (20.4).
+12.6 Lines in a credit account categorized to Ready to Assign (category `1`), and transfers between two credit accounts or between two cash accounts, change no category and don't change Ready to Assign. A card in credit is the exception: the parts of such lines above a zero balance are income (20.2), and a transfer between two cards that moves money between credit and debt is a payment or a cash advance (20.4).
 
 12.7 Example. Checking starts with 1000.00 and Visa (a credit card) with -200.00, both on 2026-10-01, and Groceries is the plan's only user category; Visa's starting balance changes nothing in the plan (12.6). October assigns 300.00 to Groceries and 200.00 to Visa's payment category. Visa spends 100.00 on Groceries on 2026-10-05 and 250.00 on 2026-10-09. Checking pays Visa 200.00 on 2026-10-20 (a transfer). On 2026-11-03, Visa gets a 30.00 refund categorized to Groceries.
 
@@ -598,9 +598,9 @@ GET /plans/PLAN_ID/months/2026-10
  "activity": -350000, "cash_overspending_last_month": 0, "left_over_from_last_month": 0,
  "assigned_in_future": 0, "ready_to_assign": 500000,
  "categories": [
-  {"category_id": "VISA_PAYMENT_ID", "assigned": 200000, "activity": 100000, "available": 300000,
+  {"category_id": VISA_PAYMENT_ID, "assigned": 200000, "activity": 100000, "available": 300000,
    "cash_overspending": 0, "credit_overspending": 0},
-  {"category_id": "GROCERIES_ID", "assigned": 300000, "activity": -350000, "available": -50000,
+  {"category_id": GROCERIES_ID, "assigned": 300000, "activity": -350000, "available": -50000,
    "cash_overspending": 0, "credit_overspending": 50000}]}
 
 GET /plans/PLAN_ID/months/2026-11
@@ -609,9 +609,9 @@ GET /plans/PLAN_ID/months/2026-11
  "activity": 30000, "cash_overspending_last_month": 0, "left_over_from_last_month": 500000,
  "assigned_in_future": 0, "ready_to_assign": 500000,
  "categories": [
-  {"category_id": "VISA_PAYMENT_ID", "assigned": 0, "activity": -30000, "available": 270000,
+  {"category_id": VISA_PAYMENT_ID, "assigned": 0, "activity": -30000, "available": 270000,
    "cash_overspending": 0, "credit_overspending": 0},
-  {"category_id": "GROCERIES_ID", "assigned": 0, "activity": 30000, "available": 30000,
+  {"category_id": GROCERIES_ID, "assigned": 0, "activity": 30000, "available": 30000,
    "cash_overspending": 0, "credit_overspending": 0}]}
 ```
 
@@ -619,9 +619,9 @@ Visa now owes 320.00 and its payment category holds 270.00: the 50.00 of October
 
 ## 13. Deleting categories
 
-13.1 `DELETE /plans/{plan_id}/categories/{category_id}` deletes a user category. Deleting a payment category returns 400: it goes only with its account (5.9). `ready_to_assign` isn't a category here: that path returns 404 (7.7).
+13.1 `DELETE /plans/{plan_id}/categories/{category_id}` deletes a user category. Deleting a payment category returns 400: it goes only with its account (5.9). Ready to Assign (category `1`) isn't a category here: that path returns 404 (7.7).
 
-13.2 If any transaction or subtransaction has the category, as Dining does in 11.8, the request needs the query parameter `reassign_to`; without it, it returns 409. Otherwise `reassign_to` is optional. Whenever it's present, it must be the id of one of the plan's user categories other than the one being deleted, or the request returns 400 (3.6). `ready_to_assign` and payment categories aren't allowed.
+13.2 If any transaction or subtransaction has the category, as Dining does in 11.8, the request needs the query parameter `reassign_to`; without it, it returns 409. Otherwise `reassign_to` is optional. Whenever it's present, it must be the id of one of the plan's user categories other than the one being deleted, or the request returns 400 (3.6). Ready to Assign (category `1`) and payment categories aren't allowed.
 
 ```
 DELETE /plans/PLAN_ID/categories/DINING_ID
@@ -637,7 +637,7 @@ DELETE /plans/PLAN_ID/categories/DINING_ID?reassign_to=GROCERIES_ID
 
 GET /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID
 → 200
-{"category_id": "GROCERIES_ID", "assigned": 450000, "activity": -200000, "available": 250000,
+{"category_id": GROCERIES_ID, "assigned": 450000, "activity": -200000, "available": 250000,
  "cash_overspending": 0, "credit_overspending": 0}
 ```
 
@@ -649,7 +649,7 @@ GET /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID
 
 14.1 `POST /plans/{plan_id}/accounts/{account_id}/reconcile` reconciles the account to the cleared balance its bank reports. `balance`, an amount (3.7), and `date`, a date (3.8), are both required and not nullable. It works on any account, closed (5.8) or tracking included. It returns `200` with the account (5.4, after the changes below) and the adjustment it made, or `null` if it made none.
 
-14.2 If `balance` differs from the account's `cleared_balance`, the server first adds an adjustment: amount `balance` - `cleared_balance`, dated `date`, payee `Reconciliation Balance Adjustment` (found or created as in 6.5), memo `null`, `cleared` `"reconciled"`, `approved` true, no flag. Its category is `ready_to_assign` in an on-budget account; in a tracking account it has none. If the adjustment's amount would be outside 3.7's range, the request returns 409 and changes nothing, so every transaction's amount stays in that range.
+14.2 If `balance` differs from the account's `cleared_balance`, the server first adds an adjustment: amount `balance` - `cleared_balance`, dated `date`, payee `Reconciliation Balance Adjustment` (found or created as in 6.5), memo `null`, `cleared` `"reconciled"`, `approved` true, no flag. Its category is Ready to Assign (category `1`) in an on-budget account; in a tracking account it has none. If the adjustment's amount would be outside 3.7's range, the request returns 409 and changes nothing, so every transaction's amount stays in that range.
 
 14.3 Then every transaction in the account whose `cleared` is `"cleared"` becomes `"reconciled"`.
 
@@ -657,12 +657,12 @@ GET /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID
 POST /plans/PLAN_ID/accounts/CHECKING_ID/reconcile
 {"balance": 2375500, "date": "2026-10-31"}
 → 200
-{"account": {"id": "CHECKING_ID", "name": "Checking", "type": "checking", "on_budget": true,
+{"account": {"id": CHECKING_ID, "name": "Checking", "type": "checking", "on_budget": true,
              "closed": false, "note": null, "balance": 2340500, "cleared_balance": 2375500,
-             "uncleared_balance": -35000, "transfer_payee_id": "CHECKING_PAYEE_ID",
+             "uncleared_balance": -35000, "transfer_payee_id": CHECKING_PAYEE_ID,
              "payment_category_id": null},
- "adjustment": {"id": "ADJUSTMENT_ID", "account_id": "CHECKING_ID", "date": "2026-10-31",
-                "amount": -4500, "payee_id": "ADJUSTMENT_PAYEE_ID", "category_id": "ready_to_assign",
+ "adjustment": {"id": ADJUSTMENT_ID, "account_id": CHECKING_ID, "date": "2026-10-31",
+                "amount": -4500, "payee_id": ADJUSTMENT_PAYEE_ID, "category_id": 1,
                 "memo": null, "cleared": "reconciled", "approved": true, "flag_color": null,
                 "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": []}}
 ```
@@ -756,8 +756,8 @@ A bank doesn't know your categories, so a transaction can come in before it has 
 ```
 GET /plans/PLAN_ID/transactions?uncategorized=true
 → 200
-[{"id": "POWER_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-20", "amount": -64990,
-  "payee_id": "POWER_PAYEE_ID", "category_id": null, "memo": null,
+[{"id": POWER_TXN_ID, "account_id": CHECKING_ID, "date": "2026-10-20", "amount": -64990,
+  "payee_id": POWER_PAYEE_ID, "category_id": null, "memo": null,
   "cleared": "cleared", "approved": false, "flag_color": null,
   "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": []}]
 ```
@@ -775,9 +775,9 @@ GET /plans/PLAN_ID/months/2026-10
  "uncategorized": {"category_id": null, "assigned": 0, "activity": -70000, "available": -70000,
                    "cash_overspending": 30000, "credit_overspending": 40000},
  "categories": [
-  {"category_id": "VISA_PAYMENT_ID", "assigned": 0, "activity": 0, "available": 0,
+  {"category_id": VISA_PAYMENT_ID, "assigned": 0, "activity": 0, "available": 0,
    "cash_overspending": 0, "credit_overspending": 0},
-  {"category_id": "GROCERIES_ID", "assigned": 300000, "activity": 0, "available": 300000,
+  {"category_id": GROCERIES_ID, "assigned": 300000, "activity": 0, "available": 300000,
    "cash_overspending": 0, "credit_overspending": 0}]}
 
 GET /plans/PLAN_ID/months/2026-11
@@ -788,9 +788,9 @@ GET /plans/PLAN_ID/months/2026-11
  "uncategorized": {"category_id": null, "assigned": 0, "activity": 0, "available": 0,
                    "cash_overspending": 0, "credit_overspending": 0},
  "categories": [
-  {"category_id": "VISA_PAYMENT_ID", "assigned": 0, "activity": 0, "available": 0,
+  {"category_id": VISA_PAYMENT_ID, "assigned": 0, "activity": 0, "available": 0,
    "cash_overspending": 0, "credit_overspending": 0},
-  {"category_id": "GROCERIES_ID", "assigned": 0, "activity": 0, "available": 300000,
+  {"category_id": GROCERIES_ID, "assigned": 0, "activity": 0, "available": 300000,
    "cash_overspending": 0, "credit_overspending": 0}]}
 ```
 
@@ -893,33 +893,33 @@ In a plan where Checking has a starting balance of 2500.00 on 2026-10-01 and hol
 
 ```
 POST /plans/PLAN_ID/imports
-{"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "statements": [{"account_id": "CHECKING_ID"}]}
+{"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "statements": [{"account_id": CHECKING_ID}]}
 → 200
 {"statements": [
-  {"account_id": "CHECKING_ID", "duplicates": [], "before_start": [],
+  {"account_id": CHECKING_ID, "duplicates": [], "before_start": [],
    "matched": [
-    {"id": "SHOP_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-04", "amount": -120000,
-     "payee_id": "CORNER_SHOP_ID", "category_id": "GROCERIES_ID", "memo": "weekly shop",
+    {"id": SHOP_TXN_ID, "account_id": CHECKING_ID, "date": "2026-10-04", "amount": -120000,
+     "payee_id": CORNER_SHOP_ID, "category_id": GROCERIES_ID, "memo": "weekly shop",
      "cleared": "cleared", "approved": true, "flag_color": null,
      "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": [],
      "import": {"id": "202610050001", "date": "2026-10-05", "amount": -120000,
                 "payee_name": "CORNER SHOP #42", "memo": "POS PURCHASE", "matched": true}}],
    "imported": [
-    {"id": "PAYROLL_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-15", "amount": 1800000,
-     "payee_id": "ACME_PAYROLL_ID", "category_id": "ready_to_assign", "memo": null,
+    {"id": PAYROLL_TXN_ID, "account_id": CHECKING_ID, "date": "2026-10-15", "amount": 1800000,
+     "payee_id": ACME_PAYROLL_ID, "category_id": 1, "memo": null,
      "cleared": "cleared", "approved": false, "flag_color": null,
      "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": [],
      "import": {"id": "202610150001", "date": "2026-10-15", "amount": 1800000,
                 "payee_name": "ACME PAYROLL", "memo": null, "matched": false}},
-    {"id": "POWER_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-20", "amount": -64990,
-     "payee_id": "POWER_PAYEE_ID", "category_id": null, "memo": null,
+    {"id": POWER_TXN_ID, "account_id": CHECKING_ID, "date": "2026-10-20", "amount": -64990,
+     "payee_id": POWER_PAYEE_ID, "category_id": null, "memo": null,
      "cleared": "cleared", "approved": false, "flag_color": null,
      "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": [],
      "import": {"id": "202610200001", "date": "2026-10-20", "amount": -64990,
                 "payee_name": "CITY POWER & LIGHT", "memo": null, "matched": false}}]}]}
 ```
 
-Checking's `balance` is now 4115010, the statement's `ledger_balance`. Importing the same file again skips all three: the statement's entry has `"matched": []`, `"imported": []`, `"before_start": []`, and `duplicates` listing the three bank transactions, with `transaction_id` `SHOP_TXN_ID`, `PAYROLL_TXN_ID` and `POWER_TXN_ID`. Previewing it gives `"account_id": "CHECKING_ID"`.
+Checking's `balance` is now 4115010, the statement's `ledger_balance`. Importing the same file again skips all three: the statement's entry has `"matched": []`, `"imported": []`, `"before_start": []`, and `duplicates` listing the three bank transactions, with `transaction_id` `SHOP_TXN_ID`, `PAYROLL_TXN_ID` and `POWER_TXN_ID`. Previewing it gives `"account_id": CHECKING_ID`.
 
 17.8 A bank transaction's data is what 17.6 shows, after the statement's options:
 
@@ -937,14 +937,14 @@ In each statement, the first check runs over all its transactions before the sec
 
 ```
 {"id": "202610050001", "date": "2026-10-05", "amount": -120000,
- "payee_name": "CORNER SHOP #42", "memo": "POS PURCHASE", "transaction_id": "SHOP_TXN_ID"}
+ "payee_name": "CORNER SHOP #42", "memo": "POS PURCHASE", "transaction_id": SHOP_TXN_ID}
 ```
 
 17.10 A bank transaction that is neither dated before the account's start (17.17) nor a duplicate matches a transaction in the same account whose `import` is `null`, whose payee isn't named `Starting Balance` or `Reconciliation Balance Adjustment` (5.3, 14.2), whose amount is the same as the bank transaction's, and whose date is no more than 10 days before or after the bank transaction's. Its `cleared` can be anything, and splits and transfer halves can match. If several can, the one whose date is closest wins, and then the one created first. The matched transaction's `import` becomes the bank transaction's data, with `matched` true, its `cleared` becomes `"cleared"` if it was `"uncleared"`, and its `approved` becomes true; nothing else about it changes, so it keeps its own date, payee, memo and category. A transfer's other half doesn't change.
 
 17.11 A bank transaction that is not dated before the account's start, not a duplicate and not matched creates a transaction in the account with the bank transaction's `date`, `amount` and `memo`; the payee named `payee_name`, found or created as in 6.5 (so never a transfer payee), or no payee when that is `null`; `cleared` `"cleared"`; `approved` false; no flag; no subtransactions; and `import` with `matched` false. Its category is in 17.12. Transactions are created in the order they're in the file, so 8.5 lists those with the same date in that order.
 
-17.12 In a tracking account, an imported transaction has no category. In an on-budget account, it takes the `category_id` of the most recently created transaction in the plan with the same payee whose `category_id` isn't `null`. If the transaction has no payee, or no such transaction exists, its category is `ready_to_assign` when its amount is positive and the account is a cash account, and otherwise `null`, so it is uncategorized (section 16).
+17.12 In a tracking account, an imported transaction has no category. In an on-budget account, it takes the `category_id` of the most recently created transaction in the plan with the same payee whose `category_id` isn't `null`. If the transaction has no payee, or no such transaction exists, its category is Ready to Assign (category `1`) when its amount is positive and the account is a cash account, and otherwise `null`, so it is uncategorized (section 16).
 
 17.13 For each statement it imports, an import remembers its `account_id`, `swap_payee_memo` and `invert_amounts` under the statement's `type`, `bank_id` and `account_number`, replacing what it remembered before for them. 17.6's preview returns them.
 
@@ -954,13 +954,13 @@ In each statement, the first check runs over all its transactions before the sec
 POST /plans/PLAN_ID/transactions/SHOP_TXN_ID/unmatch
 {}
 → 200
-{"transaction": {"id": "SHOP_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-04",
-                 "amount": -120000, "payee_id": "CORNER_SHOP_ID", "category_id": "GROCERIES_ID",
+{"transaction": {"id": SHOP_TXN_ID, "account_id": CHECKING_ID, "date": "2026-10-04",
+                 "amount": -120000, "payee_id": CORNER_SHOP_ID, "category_id": GROCERIES_ID,
                  "memo": "weekly shop", "cleared": "cleared", "approved": true, "flag_color": null,
                  "transfer_account_id": null, "transfer_transaction_id": null,
                  "subtransactions": [], "import": null},
- "imported": {"id": "SHOP_IMPORT_ID", "account_id": "CHECKING_ID", "date": "2026-10-05",
-              "amount": -120000, "payee_id": "CORNER_SHOP_42_ID", "category_id": null,
+ "imported": {"id": SHOP_IMPORT_ID, "account_id": CHECKING_ID, "date": "2026-10-05",
+              "amount": -120000, "payee_id": CORNER_SHOP_42_ID, "category_id": null,
               "memo": "POS PURCHASE", "cleared": "cleared", "approved": false, "flag_color": null,
               "transfer_account_id": null, "transfer_transaction_id": null, "subtransactions": [],
               "import": {"id": "202610050001", "date": "2026-10-05", "amount": -120000,
@@ -975,7 +975,7 @@ In 17.7's plan, before its import:
 
 ```
 POST /plans/PLAN_ID/imports/preview
-{"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "statements": [{"account_id": "CHECKING_ID"}]}
+{"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "statements": [{"account_id": CHECKING_ID}]}
 → 200
 {"statements": [
   {"type": "bank", "bank_id": "021000021", "account_number": "000123456789",
@@ -986,7 +986,7 @@ POST /plans/PLAN_ID/imports/preview
    "transactions": [
     {"import_id": "202610050001", "type": "DEBIT", "date": "2026-10-05", "amount": -120000,
      "name": "CORNER SHOP #42", "memo": "POS PURCHASE",
-     "outcome": {"status": "matched", "transaction_id": "SHOP_TXN_ID"}},
+     "outcome": {"status": "matched", "transaction_id": SHOP_TXN_ID}},
     {"import_id": "202610150001", "type": "CREDIT", "date": "2026-10-15", "amount": 1800000,
      "name": "ACME PAYROLL", "memo": null,
      "outcome": {"status": "new", "transaction_id": null}},
@@ -995,7 +995,7 @@ POST /plans/PLAN_ID/imports/preview
      "outcome": {"status": "new", "transaction_id": null}}]}]}
 ```
 
-After the import, the same preview gives `"account_id": "CHECKING_ID"` and three duplicates: `{"status": "duplicate", "transaction_id": "SHOP_TXN_ID"}`, then `PAYROLL_TXN_ID` and `POWER_TXN_ID`.
+After the import, the same preview gives `"account_id": CHECKING_ID` and three duplicates: `{"status": "duplicate", "transaction_id": SHOP_TXN_ID}`, then `PAYROLL_TXN_ID` and `POWER_TXN_ID`.
 
 17.17 An account's start is the date of its earliest transaction whose payee is named `Starting Balance` and whose `import` is `null`, found when the import begins: normally the transaction 5.3 created, with any later edits to its date (8.6). An account with no such transaction, such as one created with a zero starting balance or whose starting balance was deleted, has no start. A bank transaction dated before its account's start is skipped, because the starting balance already counts it. It is skipped before 17.9's checks and takes no part in them or in 17.10: it is never a duplicate, never matched, and nothing is a duplicate of it; its import id doesn't become one the account has had, so a later import into an account whose start has moved earlier can still create it. A bank transaction dated on the start itself isn't skipped. `before_start` lists each one skipped, in the order of the file, as its bank data (17.8) with `id` for its import id, like `duplicates` without `transaction_id`.
 
@@ -1027,7 +1027,7 @@ and importing gives `"matched": []`, `"duplicates": []`, `imported` with the pay
 
 18.1 Today is the date in the environment variable `MYBUDGET_TODAY` (`YYYY-MM-DD`) when it is set and not empty, as for 15.1's `MYBUDGET_DATA`, and otherwise the current date in the server's local time zone. If it is set to anything that isn't a date (3.8), the server writes a message to stderr and exits with a non-zero status, without printing 1.3's line. Transactions still count as soon as they're entered, whatever their date.
 
-18.2 Each change to a category's `assigned` for a month is kept as an assignment: the amount it adds, positive or negative, and the date it was made, which is today (18.1). A month's `assigned` (11.2) is the sum of its assignments, so it is 0 until one is made. 11.2's `PATCH` makes one assignment, of the new `assigned` minus the old; a `PATCH` that leaves `assigned` as it was makes none. `GET /plans/{plan_id}/months/{month}/categories/{category_id}/assignments` lists a category's assignments for that month, in the order they were made, as objects with `date` and `amount`. It works for user and payment categories, and an empty month gives `[]`. `ready_to_assign` isn't a category here: that path returns 404, as in 11.2.
+18.2 Each change to a category's `assigned` for a month is kept as an assignment: the amount it adds, positive or negative, and the date it was made, which is today (18.1). A month's `assigned` (11.2) is the sum of its assignments, so it is 0 until one is made. 11.2's `PATCH` makes one assignment, of the new `assigned` minus the old; a `PATCH` that leaves `assigned` as it was makes none. `GET /plans/{plan_id}/months/{month}/categories/{category_id}/assignments` lists a category's assignments for that month, in the order they were made, as objects with `date` and `amount`. It works for user and payment categories, and an empty month gives `[]`. Ready to Assign (category `1`) isn't a category here: that path returns 404, as in 11.2.
 
 ```
 (11.8's plan, made on a server started with MYBUDGET_TODAY=2026-10-01, which is then restarted
@@ -1035,7 +1035,7 @@ and importing gives `"matched": []`, `"duplicates": []`, `imported` with the pay
 PATCH /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID
 {"assigned": 350000}
 → 200
-{"category_id": "GROCERIES_ID", "assigned": 350000, "activity": -120000, "available": 230000,
+{"category_id": GROCERIES_ID, "assigned": 350000, "activity": -120000, "available": 230000,
  "cash_overspending": 0, "credit_overspending": 0, "target": null, "due": null, "underfunded": null}
 
 GET /plans/PLAN_ID/months/2026-10/categories/GROCERIES_ID/assignments
@@ -1058,7 +1058,7 @@ A `target` that isn't an object or `null`, or any of these fields with a value t
 PATCH /plans/PLAN_ID/categories/GROCERIES_ID
 {"target": {"type": "refill", "amount": 400000, "by_date": 15}}
 → 200
-{"id": "GROCERIES_ID", "group_id": "EVERYDAY_ID", "name": "Groceries", "hidden": false, "note": null,
+{"id": GROCERIES_ID, "group_id": EVERYDAY_ID, "name": "Groceries", "hidden": false, "note": null,
  "payment_account_id": null,
  "target": {"type": "refill", "amount": 400000, "by_date": 15, "start_month": "2026-11"}}
 ```
@@ -1071,7 +1071,7 @@ After 18.3's `PATCH`, this keeps the refill target for November and applies a ne
 PATCH /plans/PLAN_ID/categories/GROCERIES_ID
 {"target": {"type": "set_aside", "amount": 300000, "start_month": "2026-12"}}
 → 200
-{"id": "GROCERIES_ID", "group_id": "EVERYDAY_ID", "name": "Groceries", "hidden": false, "note": null,
+{"id": GROCERIES_ID, "group_id": EVERYDAY_ID, "name": "Groceries", "hidden": false, "note": null,
  "payment_account_id": null,
  "target": {"type": "set_aside", "amount": 300000, "by_date": null, "start_month": "2026-12"}}
 
@@ -1096,7 +1096,7 @@ After 18.3's `PATCH`, November's entry asks for 120000: 400000, less 280000 carr
 ```
 GET /plans/PLAN_ID/months/2026-11/categories/GROCERIES_ID
 → 200
-{"category_id": "GROCERIES_ID", "assigned": 0, "activity": 0, "available": 280000,
+{"category_id": GROCERIES_ID, "assigned": 0, "activity": 0, "available": 280000,
  "cash_overspending": 0, "credit_overspending": 0,
  "target": {"type": "refill", "amount": 400000, "by_date": 15, "start_month": "2026-11"},
  "due": "2026-11-15", "underfunded": 120000}
@@ -1126,9 +1126,9 @@ In 17.7's plan, before its import, on a server started with `MYBUDGET_TODAY=2026
 
 ```
 POST /plans/PLAN_ID/pending-imports
-{"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "file_name": "October.ofx", "account_id": "CHECKING_ID"}
+{"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "file_name": "October.ofx", "account_id": CHECKING_ID}
 → 201
-{"id": "PENDING_ID", "file_name": "October.ofx", "account_id": "CHECKING_ID",
+{"id": PENDING_ID, "file_name": "October.ofx", "account_id": CHECKING_ID,
  "received": "2026-11-05", "sha256": "FILE_SHA256", "transaction_count": 3}
 
 POST /plans/PLAN_ID/pending-imports
@@ -1142,7 +1142,7 @@ POST /plans/PLAN_ID/pending-imports
 ```
 GET /plans/PLAN_ID/pending-imports
 → 200
-[{"id": "PENDING_ID", "file_name": "October.ofx", "account_id": "CHECKING_ID",
+[{"id": PENDING_ID, "file_name": "October.ofx", "account_id": CHECKING_ID,
   "received": "2026-11-05", "sha256": "FILE_SHA256", "transaction_count": 3}]
 ```
 
@@ -1150,7 +1150,7 @@ GET /plans/PLAN_ID/pending-imports
 
 ```
 POST /plans/PLAN_ID/imports
-{"pending_import_id": "PENDING_ID", "statements": [{"account_id": "CHECKING_ID"}]}
+{"pending_import_id": PENDING_ID, "statements": [{"account_id": CHECKING_ID}]}
 → 200
 (17.7's response)
 
@@ -1188,7 +1188,7 @@ Visa, now at -30.00, gets a 10.00 refund:   cash part 0, credit part 10.00
 
 - Spending is cash spending. It moves nothing into the payment category, and what its category can't cover is cash overspending (11.5), which comes out of next month's Ready to Assign.
 - A refund goes to its category and takes nothing off the payment category (12.4).
-- A part categorized to `ready_to_assign` counts in the month's `income` (11.6). So a positive starting balance (5.3), a statement credit that takes a card above 0, and a reconciliation adjustment (14.2) on a card in credit change Ready to Assign as they would in a checking account.
+- A part categorized to Ready to Assign (category `1`) counts in the month's `income` (11.6). So a positive starting balance (5.3), a statement credit that takes a card above 0, and a reconciliation adjustment (14.2) on a card in credit change Ready to Assign as they would in a checking account.
 - An uncategorized part is Uncategorized's, as a line in a cash account (16.2): an inflow waits there, and spending it can't cover is cash overspending.
 
 A category's `activity` (11.3) doesn't change, since a line's parts add up to its amount.
@@ -1201,7 +1201,7 @@ A category's `activity` (11.3) doesn't change, since a line's parts add up to it
 
 - On 2026-10-05, Visa spends 100.00 on Groceries. Visa is at -100.00, and Groceries funds all of it: 100.00 moves to Visa's payment category.
 - On 2026-10-20, Checking pays Visa 150.00 (a transfer). Of Visa's half, 100.00 is a payment, which empties the payment category, and 50.00 is a cash part, which changes nothing (20.3). Visa is at 50.00.
-- On 2026-10-25, Visa gets a 25.00 statement credit categorized to `ready_to_assign`. All of it is a cash part, so it is income (20.2). Visa is at 75.00.
+- On 2026-10-25, Visa gets a 25.00 statement credit categorized to Ready to Assign (category `1`). All of it is a cash part, so it is income (20.2). Visa is at 75.00.
 - On 2026-11-03, Visa spends 120.00 on Groceries: a cash part of -75.00 and a credit part of -45.00. Groceries' November funds (12.2) are the 100.00 it carried over less the 75.00 of cash spending: 25.00. They fund 25.00 of the credit part, and the other 20.00 is credit overspending.
 
 ```
@@ -1214,9 +1214,9 @@ GET /plans/PLAN_ID/months/2026-10
                    "cash_overspending": 0, "credit_overspending": 0,
                    "target": null, "due": null, "underfunded": null},
  "categories": [
-  {"category_id": "VISA_PAYMENT_ID", "assigned": 0, "activity": 0, "available": 0,
+  {"category_id": VISA_PAYMENT_ID, "assigned": 0, "activity": 0, "available": 0,
    "cash_overspending": 0, "credit_overspending": 0, "target": null, "due": null, "underfunded": null},
-  {"category_id": "GROCERIES_ID", "assigned": 200000, "activity": -100000, "available": 100000,
+  {"category_id": GROCERIES_ID, "assigned": 200000, "activity": -100000, "available": 100000,
    "cash_overspending": 0, "credit_overspending": 0, "target": null, "due": null, "underfunded": null}]}
 
 GET /plans/PLAN_ID/months/2026-11
@@ -1228,12 +1228,12 @@ GET /plans/PLAN_ID/months/2026-11
                    "cash_overspending": 0, "credit_overspending": 0,
                    "target": null, "due": null, "underfunded": null},
  "categories": [
-  {"category_id": "VISA_PAYMENT_ID", "assigned": 0, "activity": 25000, "available": 25000,
+  {"category_id": VISA_PAYMENT_ID, "assigned": 0, "activity": 25000, "available": 25000,
    "cash_overspending": 0, "credit_overspending": 0, "target": null, "due": null, "underfunded": null},
-  {"category_id": "GROCERIES_ID", "assigned": 0, "activity": -120000, "available": -20000,
+  {"category_id": GROCERIES_ID, "assigned": 0, "activity": -120000, "available": -20000,
    "cash_overspending": 0, "credit_overspending": 20000, "target": null, "due": null, "underfunded": null}]}
 ```
 
 Visa now owes 45.00: its payment category holds 25.00, and the 20.00 of credit overspending is new debt. Without this section, the statement credit would only lower what Visa owes, and the payment would take Visa's payment category to -50.00, so October's Ready to Assign would be 800.00 and November's 750.00.
 
-<!-- Next: round 20, ids as JSON numbers. Its draft is in the appendix of spec/ROADMAP.md. -->
+<!-- Next: no section is drafted. Candidates are under "Left out on purpose" in spec/ROADMAP.md. -->

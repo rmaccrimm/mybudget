@@ -388,6 +388,8 @@ New clause:
 
 ### Round 20: ids as JSON numbers (changes to 3.5, 7.7 and examples)
 
+Pasted into `SPEC.md` for round 20 as drafted.
+
 In 3.5, "Every other id is a whole number, written as a string of decimal digits with no sign or leading zero, such as `"17"`." becomes:
 
 ````
