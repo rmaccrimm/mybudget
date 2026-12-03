@@ -54,6 +54,7 @@ This is for the agent that resumes the work. The goal is a server that replicate
   - **Round 20** sends those ids as JSON numbers and makes Ready to Assign's id `1`.
 
   The app bundles its own server, so the human's budget changes only when the app is rebuilt. The app needs its own session after round 17, to show skipped files, and after round 20, for integer ids, the Ready to Assign constant and its monitored-folder settings, which are keyed by account id. Don't rebuild it between rounds 18 and 20. Back up the budget file before the first rebuild that upgrades it.
+- **Round 17 (clause 15.12, `GET /skipped-files`) is complete.** The judge passed 1459 of 1459 tests at the superproject commit that records this (testsuite `485d966`, server `af0d3f9`), in one run of `cargo xtask round` (events in `~/.cache/mybudget/events/round-17.jsonl`). 15.12 was pasted with one sentence added: files 15.5 ignores aren't listed. The tester and implementer ran side by side; the judge passed 1450 of 1450 at once. The attack (a file that can't be upgraded, dot files, names with quotes, tabs and 237 bytes, a named pipe, a skipped file deleted while the server runs, a served copy of a skipped file) found nothing new. It left out three or more copies of one plan, and symlinks and folders named `*.sqlite`. The round cost $0.17. The app needs its own session to show the list.
 
 ## How to run a round
 
@@ -174,6 +175,7 @@ Round 1's questions came from gaps like these. Fixing them before pasting saves 
 | 13 | 2 / 2 | 2,479 | 398,260 | 21,501,880 | 861,449 | 2.31 |
 | 14 | 3 / 2 | 244 | 216,667 | 12,343,491 | 616,486 | 1.20 |
 | 15 | 2 / 1 | 188 | 186,011 | 11,854,366 | 467,746 | 1.11 |
+| 17 | 2 / 1 | 76 | 67,781 | 2,642,784 | 275,464 | 0.17 |
 
 ## The rounds
 
