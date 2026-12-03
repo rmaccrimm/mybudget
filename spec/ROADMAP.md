@@ -54,7 +54,8 @@ This is for the agent that resumes the work. The goal is a server that replicate
   - **Round 20** sends those ids as JSON numbers and makes Ready to Assign's id `1`.
 
   The app bundles its own server, so the human's budget changes only when the app is rebuilt. The app needs its own session after round 17, to show skipped files, and after round 20, for integer ids, the Ready to Assign constant and its monitored-folder settings, which are keyed by account id. Don't rebuild it between rounds 18 and 20. Back up the budget file before the first rebuild that upgrades it.
-- **Round 17 (clause 15.12, `GET /skipped-files`) is complete.** The judge passed 1459 of 1459 tests at the superproject commit that records this (testsuite `485d966`, server `af0d3f9`), in one run of `cargo xtask round` (events in `~/.cache/mybudget/events/round-17.jsonl`). 15.12 was pasted with one sentence added: files 15.5 ignores aren't listed. The tester and implementer ran side by side; the judge passed 1450 of 1450 at once. The attack (a file that can't be upgraded, dot files, names with quotes, tabs and 237 bytes, a named pipe, a skipped file deleted while the server runs, a served copy of a skipped file) found nothing new. It left out three or more copies of one plan, and symlinks and folders named `*.sqlite`. The round cost $0.17. The app needs its own session to show the list.
+- **Round 17 (clause 15.12, `GET /skipped-files`) is complete.** The judge passed 1459 of 1459 tests at the superproject commit that records this (testsuite `485d966`, server `af0d3f9`), in one run of `cargo xtask round` (events in `~/.cache/mybudget/events/round-17.jsonl`). 15.12 was pasted with one sentence added: files 15.5 ignores aren't listed. The tester and implementer ran side by side; the judge passed 1450 of 1450 at once. The attack (a file that can't be upgraded, dot files, names with quotes, tabs and 237 bytes, a named pipe, a skipped file deleted while the server runs, a served copy of a skipped file) found nothing new. It left out three or more copies of one plan, and symlinks and folders named `*.sqlite`. The round cost $0.17. The app session that followed shows the list on the plan chooser (app `a512418`).
+- **Round 18 (schema version 5, clauses 15.8 and 15.13) is complete.** The judge passed 1478 of 1478 tests at the superproject commit that records this (testsuite `80543bf`, server `7b2449f`), in one run of `cargo xtask round` with the brief `spec/schema-5.md` (events in `~/.cache/mybudget/events/round-18.jsonl`). The implementer's one run built migration 5 (`05-checked-links`), whose down counts pending files' transactions with the OFX reader (`down_with_hook`), and the judge passed 1464 of 1464 at once. It went beyond the brief in two checks: reading a file now refuses splits whose parts don't add up and transfers with the wrong payee, which were checked only in the API before. The attack (the `inflow` and `ready_to_assign` ids from outside, concurrent imports and fingerprints, pending counts across 5→4→5, remembered statements with no `BANKID`) found nothing new and asked whether a file whose links break is skipped; ruled in 15.7 (yes), with no tests, since tests can't build such a file. Version 5's migration is now fixed in `spec/migrations.sha256`. The round cost $2.80. `docs/plan-file-erd.py` still has its links written by hand; it should read them from `PRAGMA foreign_key_list` now.
 
 ## How to run a round
 
@@ -149,6 +150,7 @@ Round 1's questions came from gaps like these. Fixing them before pasting saves 
 | This file's commit | 12.3, 20.2 | Dispute upheld, no spec change: `spec_12_3_spending_netted_away_by_refunds_is_not_overspending` predated section 20 and was deleted. Both its cards end in credit (Visa spends 30.00 and gets 50.00 back; the Credit Line gets 20.00 from 0), so the refunds' cash parts take nothing off the payment categories, which stay at 0. (Implementer dispute, round 13.) |
 | This file's commit | 7.1, 7.4, 7.6, 7.9, 7.10 | Changes made with the human before round 14, not rulings: categories and groups move with `position`, for the app's drag-and-drop. |
 | This file's commit | 11.6, 15 | Dispute upheld, no spec change: `spec_11_6_a_month_lists_its_categories_in_the_order_of_7_1` restarted a server started without `MYBUDGET_DATA` and expected its plan to survive. The tester corrected it to start from a data directory. (Implementer dispute, round 14.) |
+| `e61cc53` | 15.7 | A plan file whose rows don't hold together, such as an import row naming a transaction that isn't there, is skipped as one the server can't use. No tests: the spec doesn't define the layout, so tests can't build such a file. (Tester question, round 18.) |
 
 ## Token usage
 
@@ -176,6 +178,7 @@ Round 1's questions came from gaps like these. Fixing them before pasting saves 
 | 14 | 3 / 2 | 244 | 216,667 | 12,343,491 | 616,486 | 1.20 |
 | 15 | 2 / 1 | 188 | 186,011 | 11,854,366 | 467,746 | 1.11 |
 | 17 | 2 / 1 | 76 | 67,781 | 2,642,784 | 275,464 | 0.17 |
+| 18 | 2 / 1 | 268 | 363,587 | 28,407,453 | 735,805 | 2.80 |
 
 ## The rounds
 
