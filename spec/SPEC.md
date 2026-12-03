@@ -402,7 +402,7 @@ POST /plans/PLAN_ID/transactions
 - `since_date`, `until_date`: transactions dated on or after, or on or before, that date.
 - `approved`: `true` or `false`.
 
-An id that matches nothing gives an empty list. A malformed date, or an `approved` other than `true` or `false`, returns 400.
+An id that matches nothing gives an empty list, including one that isn't a whole number (3.5). A malformed date, or an `approved` other than `true` or `false`, returns 400.
 
 For a plan holding 5.2's Checking and the transactions in 8.1 and 8.2:
 
