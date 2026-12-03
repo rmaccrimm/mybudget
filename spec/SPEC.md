@@ -712,7 +712,7 @@ GET /plans
 
 15.7 At startup, a `.sqlite` file the server can't use is skipped: the server doesn't serve it or change it, writes one line to stderr naming the file and the reason, and starts as usual. How it writes a name holding a line break or other control character is up to the server, as long as the whole report stays on one line. That covers a file that isn't a plan file the server can read, one whose schema version (15.8) is newer than the server knows, and two or more files holding the same plan, as when a file has been copied: all of those are skipped. Only files the server could otherwise use count as holding a plan: a file counts only if the server would serve it were it the only file in the directory, so a file skipped for another reason never causes another file to be skipped. A skipped file's name still counts as taken (15.2).
 
-15.8 A plan file records its schema version in SQLite's `user_version`; a database whose `user_version` is less than 1 isn't a plan file (15.7). Version 1 holds all the data that sections 1 to 14 and 16 define. A later section that adds data to keep says which version holds it and what migrating below that version drops; a section that adds no new kind of data adds no version. At startup the server upgrades every plan file with an older version to its latest before serving it. A file it can't upgrade is skipped (15.7) and left as it was.
+15.8 A plan file records its schema version in SQLite's `user_version`; a database whose `user_version` is less than 1 isn't a plan file (15.7). Version 1 holds all the data that sections 1 to 14 and 16 define. A later section that adds data to keep says which version holds it and what migrating below that version drops; a section that adds no new kind of data adds no version. A version may also change only how a file lays out the same data; this section's later clauses describe such versions. At startup the server upgrades every plan file with an older version to its latest before serving it. A file it can't upgrade is skipped (15.7) and left as it was.
 
 15.9 `mybudget-server migrate <file> <version>` changes a plan file to that schema version, older or newer, and exits with status 0 without listening or reading `MYBUDGET_DATA`. Going down drops only what the older version can't hold, as the section that added it says, and going back up then restores everything else exactly. Migrating a file to its own version changes nothing. If the file isn't a plan file, if its version is newer than the server knows, or if `<version>` isn't an integer from 1 to the server's latest version, written in decimal digits with no sign or leading zero (so `+1` and `01` are refused), the command writes a message to stderr, exits with a non-zero status and leaves the file as it was. With no arguments the server serves as section 1 says; what it does with other arguments isn't specified.
 
@@ -736,6 +736,8 @@ GET /skipped-files
  {"file_name": "Copy.sqlite", "reason": "another file also holds plan 3f9a2c1e-7b4d-4e8a-9c2f-1d6b5a8e0f37"},
  {"file_name": "Old.sqlite", "reason": "its schema version, 9, is newer than this server's, 4"}]
 ```
+
+15.13 Schema version 5 holds the same data as version 4, laid out so that SQLite itself checks the links between rows. Migrating to version 4 drops nothing: going back up restores everything, and so does going from version 4 to 5 and back.
 
 ## 16. Uncategorized transactions
 
@@ -1232,4 +1234,4 @@ GET /plans/PLAN_ID/months/2026-11
 
 Visa now owes 45.00: its payment category holds 25.00, and the 20.00 of credit overspending is new debt. Without this section, the statement credit would only lower what Visa owes, and the payment would take Visa's payment category to -50.00, so October's Ready to Assign would be 800.00 and November's 750.00.
 
-<!-- Next: the schema rounds 18 to 20. Their drafts are in the appendix of spec/ROADMAP.md. -->
+<!-- Next: the schema rounds 19 and 20. Their drafts are in the appendix of spec/ROADMAP.md. -->

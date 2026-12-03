@@ -330,6 +330,8 @@ GET /skipped-files
 
 ### Round 18: schema version 5 (change to 15.8, new clause 15.13)
 
+Pasted into `SPEC.md` for round 18 as drafted.
+
 In 15.8, after "a section that adds no new kind of data adds no version.", add:
 
 ````
