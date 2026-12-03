@@ -693,7 +693,7 @@ Without `MYBUDGET_DATA`, the server keeps its data only in memory, as the earlie
 
 15.4 When a plan's name changes (4.3), its file is renamed as 15.2 names it, except that the plan's own file never counts as a clash: renaming `Household` to `household` gives `household.sqlite`. If the new safe name is exactly the old one, the file keeps its name, suffix included. Deleting a plan (4.4) deletes its file.
 
-15.5 A server started on a directory serves the plans in every file there whose name ends in `.sqlite`, in lowercase, and ignores other files. A file whose name ends in `.SQLITE` or another mix of case is ignored, though its name can still clash with a plan file's (15.2). It serves the same data the earlier server did: the same ids, values and list orders, except that upgrading a file to version 6 changes its ids once (15.14). 4.2's "oldest first" uses a creation time kept in each plan's file. A change is saved before the response to the request that made it, so it survives the server being killed (`SIGKILL`) at any point afterwards.
+15.5 A server started on a directory serves the plans in every file there whose name ends in `.sqlite`, in lowercase, and ignores other files. A file whose name ends in `.SQLITE` or another mix of case is ignored, though its name can still clash with a plan file's (15.2). It serves the same data the earlier server did: the same ids, values and list orders, except that a file's first upgrade to version 6 changes its ids (15.14). 4.2's "oldest first" uses a creation time kept in each plan's file. A change is saved before the response to the request that made it, so it survives the server being killed (`SIGKILL`) at any point afterwards.
 
 ```
 (server started with MYBUDGET_DATA=<dir>)
@@ -739,7 +739,7 @@ GET /skipped-files
 
 15.13 Schema version 5 holds the same data as version 4, laid out so that SQLite itself checks the links between rows. Migrating to version 4 drops nothing: going back up restores everything, and so does going from version 4 to 5 and back.
 
-15.14 Schema version 6 gives every object except the plan a whole-number id (3.5). Upgrading a file from version 5 or older numbers each kind of object in the order it was created, keeping every list order. The plan keeps its id, but every other id changes, so a client holding old ids must fetch them again. Migrating to version 5 drops nothing, and going back up to version 6 gives every object the id it had.
+15.14 Schema version 6 gives every object except the plan a whole-number id (3.5). A file's first upgrade to version 6, from version 5 or older, numbers each kind of object in the order it was created, keeping every list order. Category groups and categories are numbered in the order 7.1 lists them, since older files don't record when they were created. The plan keeps its id, but every other id changes, so a client holding old ids must fetch them again. After that, `migrate` to any older version and back up to version 6 gives every object still there the id it had, though the file may forget which ids were deleted, so one of them may be handed out again. Migrating to version 5 drops nothing.
 
 ## 16. Uncategorized transactions
 
