@@ -782,7 +782,7 @@ Categorizing the 50.00 to Groceries afterwards (8.6) leaves Uncategorized's Octo
 
 ## 17. Importing OFX files
 
-Banks export statements as OFX files; a QFX file is an OFX file with some extra elements for Quicken. An import adds a file's transactions to the plan's accounts. It skips any the account has imported before, and matches each of the rest to a transaction entered by hand where it can, so that nothing is entered twice.
+Banks export statements as OFX files; a QFX file is an OFX file with some extra elements for Quicken. An import adds a file's transactions to the plan's accounts. It skips any dated before the account's starting balance, which already counts them, and any the account has imported before, and matches each of the rest to a transaction entered by hand where it can, so that nothing is entered twice.
 
 17.1 `POST /plans/{plan_id}/imports/preview` reads a file and returns what's in it (17.6), changing nothing. `POST /plans/{plan_id}/imports` imports it (17.7). Both take the file in one of two fields, and exactly one of them must be present: `file`, the file's bytes in base64, using RFC 4648's standard alphabet with `=` padding and no white space; or `pending_import_id`, one of the plan's pending imports (section 19), whose file is used. A field that is `null` is present, and isn't allowed (3.10). Neither field, or both, returns 400, and so does anything else in `file`, a `pending_import_id` that isn't one of the plan's pending imports (3.4, 4.5), or a file that isn't OFX as 17.2 to 17.5 describe. Both endpoints take bodies up to 16 MiB (3.13).
 
@@ -871,16 +871,16 @@ POST /plans/PLAN_ID/imports/preview
 - `invert_amounts`, a boolean, default `false`: change the sign of every amount, for banks that write spending as positive.
 - `not_duplicates`, an array of import ids (strings), default `[]`: bank transactions with these ids skip 17.9's check for the same amount and a nearby date, for when that check is wrong, as with two equal purchases a day apart.
 
-The statements are imported in order, and each statement's transactions in order. Each bank transaction is a duplicate (17.9), is matched to a transaction already in the account (17.10), or creates a new one (17.11). The response is `200` with `statements`, one entry per entry of the request's: `null` for a skipped statement, and otherwise an object with `account_id`, `imported` (the transactions created, in order), `matched` (the transactions matched, in the order they were matched) and `duplicates` (the bank transactions skipped as duplicates, 17.9). Every transaction in the response is as it is after the whole import. An import given `pending_import_id` also deletes that pending import (19.3), and every import that succeeds records its file's fingerprint (19.4).
+The statements are imported in order, and each statement's transactions in order. Each bank transaction is dated before the account's start (17.17), is a duplicate (17.9), is matched to a transaction already in the account (17.10), or creates a new one (17.11). The response is `200` with `statements`, one entry per entry of the request's: `null` for a skipped statement, and otherwise an object with `account_id`, `imported` (the transactions created, in order), `matched` (the transactions matched, in the order they were matched), `duplicates` (the bank transactions skipped as duplicates, 17.9) and `before_start` (the bank transactions skipped as dated before the account's start, 17.17). Every transaction in the response is as it is after the whole import. An import given `pending_import_id` also deletes that pending import (19.3), and every import that succeeds records its file's fingerprint (19.4).
 
-In a plan where Checking has a starting balance of 2500.00 and holds only one other transaction, 8.1's uncleared Corner Shop transaction, importing 17.6's file into Checking matches the bank's Corner Shop transaction to it and creates the other two:
+In a plan where Checking has a starting balance of 2500.00 on 2026-10-01 and holds only one other transaction, 8.1's uncleared Corner Shop transaction, importing 17.6's file into Checking matches the bank's Corner Shop transaction to it and creates the other two:
 
 ```
 POST /plans/PLAN_ID/imports
 {"file": "T0ZYSEVBREVSOjEwMApEQVRBOk9GWFNHTUwK...", "statements": [{"account_id": "CHECKING_ID"}]}
 → 200
 {"statements": [
-  {"account_id": "CHECKING_ID", "duplicates": [],
+  {"account_id": "CHECKING_ID", "duplicates": [], "before_start": [],
    "matched": [
     {"id": "SHOP_TXN_ID", "account_id": "CHECKING_ID", "date": "2026-10-04", "amount": -120000,
      "payee_id": "CORNER_SHOP_ID", "category_id": "GROCERIES_ID", "memo": "weekly shop",
@@ -903,7 +903,7 @@ POST /plans/PLAN_ID/imports
                 "payee_name": "CITY POWER & LIGHT", "memo": null, "matched": false}}]}]}
 ```
 
-Checking's `balance` is now 4115010, the statement's `ledger_balance`. Importing the same file again skips all three: the statement's entry has `"matched": []`, `"imported": []`, and `duplicates` listing the three bank transactions, with `transaction_id` `SHOP_TXN_ID`, `PAYROLL_TXN_ID` and `POWER_TXN_ID`. Previewing it gives `"account_id": "CHECKING_ID"`.
+Checking's `balance` is now 4115010, the statement's `ledger_balance`. Importing the same file again skips all three: the statement's entry has `"matched": []`, `"imported": []`, `"before_start": []`, and `duplicates` listing the three bank transactions, with `transaction_id` `SHOP_TXN_ID`, `PAYROLL_TXN_ID` and `POWER_TXN_ID`. Previewing it gives `"account_id": "CHECKING_ID"`.
 
 17.8 A bank transaction's data is what 17.6 shows, after the statement's options:
 
@@ -912,9 +912,9 @@ Checking's `balance` is now 4115010, the statement's `ledger_balance`. Importing
 - `payee_name`: the value of `NAME`, or of `MEMO` when `swap_payee_memo` is true, cut to its first 200 characters (3.9) and trimmed again; `null` if absent or left empty.
 - `memo`: the value of `MEMO`, or of `NAME` when `swap_payee_memo` is true, cut to its first 500 characters; `null` if absent.
 
-17.9 Every transaction has `import`: `null` for one entered through the API, and otherwise an object with the bank transaction's `id` (its `import_id`), `date`, `amount`, `payee_name` and `memo`, and `matched`, which is true when it was matched to a transaction already in the account (17.10). Only imports and 17.14 change it; 8.6 ignores it. Each account keeps every import id it has had, from transactions imported or matched in it, even after they are deleted or unmatched. A bank transaction is a duplicate, and is skipped, when:
+17.9 Every transaction has `import`: `null` for one entered through the API, and otherwise an object with the bank transaction's `id` (its `import_id`), `date`, `amount`, `payee_name` and `memo`, and `matched`, which is true when it was matched to a transaction already in the account (17.10). Only imports and 17.14 change it; 8.6 ignores it. Each account keeps every import id it has had, from transactions imported or matched in it, even after they are deleted or unmatched. A bank transaction that isn't dated before the account's start (17.17) is a duplicate, and is skipped, when:
 
-- its import id is one the account has had, or one an earlier bank transaction in the same import into the same account has, whatever became of that one (a statement can list the same `FITID` twice); or
+- its import id is one the account has had, or one an earlier bank transaction in the same import into the same account has, whatever became of that one, unless that one was dated before the account's start (a statement can list the same `FITID` twice); or
 - unless its import id is in the statement's `not_duplicates`, the account holds a transaction that was imported or matched before this import began (its `import` isn't `null`), with the same amount and a date no more than 2 days before or after the bank transaction's, which no other bank transaction in this import is a duplicate of. This catches a bank that changes a transaction's `FITID`, as some do when a pending transaction posts.
 
 In each statement, the first check runs over all its transactions before the second, which then takes them in order; when several transactions are possible, the one whose date is closest wins, and then the one created first. Only the first check's ids count as had, so a bank transaction the second check skips is checked again by the next import. `duplicates` lists each duplicate, in the order of the file whichever check found it, as its bank data (17.8), with `id` for its import id, and `transaction_id`: the transaction it duplicates. For the first check, that is the account's transaction whose `import` has that id once the import is done, or `null` if there's none; for the second, the one it was paired with.
@@ -924,9 +924,9 @@ In each statement, the first check runs over all its transactions before the sec
  "payee_name": "CORNER SHOP #42", "memo": "POS PURCHASE", "transaction_id": "SHOP_TXN_ID"}
 ```
 
-17.10 A bank transaction that isn't a duplicate matches a transaction in the same account whose `import` is `null`, whose payee isn't named `Starting Balance` or `Reconciliation Balance Adjustment` (5.3, 14.2), whose amount is the same as the bank transaction's, and whose date is no more than 10 days before or after the bank transaction's. Its `cleared` can be anything, and splits and transfer halves can match. If several can, the one whose date is closest wins, and then the one created first. The matched transaction's `import` becomes the bank transaction's data, with `matched` true, its `cleared` becomes `"cleared"` if it was `"uncleared"`, and its `approved` becomes true; nothing else about it changes, so it keeps its own date, payee, memo and category. A transfer's other half doesn't change.
+17.10 A bank transaction that is neither dated before the account's start (17.17) nor a duplicate matches a transaction in the same account whose `import` is `null`, whose payee isn't named `Starting Balance` or `Reconciliation Balance Adjustment` (5.3, 14.2), whose amount is the same as the bank transaction's, and whose date is no more than 10 days before or after the bank transaction's. Its `cleared` can be anything, and splits and transfer halves can match. If several can, the one whose date is closest wins, and then the one created first. The matched transaction's `import` becomes the bank transaction's data, with `matched` true, its `cleared` becomes `"cleared"` if it was `"uncleared"`, and its `approved` becomes true; nothing else about it changes, so it keeps its own date, payee, memo and category. A transfer's other half doesn't change.
 
-17.11 A bank transaction that is neither a duplicate nor matched creates a transaction in the account with the bank transaction's `date`, `amount` and `memo`; the payee named `payee_name`, found or created as in 6.5 (so never a transfer payee), or no payee when that is `null`; `cleared` `"cleared"`; `approved` false; no flag; no subtransactions; and `import` with `matched` false. Its category is in 17.12. Transactions are created in the order they're in the file, so 8.5 lists those with the same date in that order.
+17.11 A bank transaction that is not dated before the account's start, not a duplicate and not matched creates a transaction in the account with the bank transaction's `date`, `amount` and `memo`; the payee named `payee_name`, found or created as in 6.5 (so never a transfer payee), or no payee when that is `null`; `cleared` `"cleared"`; `approved` false; no flag; no subtransactions; and `import` with `matched` false. Its category is in 17.12. Transactions are created in the order they're in the file, so 8.5 lists those with the same date in that order.
 
 17.12 In a tracking account, an imported transaction has no category. In an on-budget account, it takes the `category_id` of the most recently created transaction in the plan with the same payee whose `category_id` isn't `null`. If the transaction has no payee, or no such transaction exists, its category is `ready_to_assign` when its amount is positive and the account is a cash account, and otherwise `null`, so it is uncategorized (section 16).
 
@@ -953,7 +953,7 @@ POST /plans/PLAN_ID/transactions/SHOP_TXN_ID/unmatch
 
 17.15 Schema version 2 (15.8) holds every transaction's `import`, the import ids each account has had (17.9) and what 17.13 remembers. Migrating to version 1 drops all of them: transactions keep every other field and get `"import": null`, and a later import treats every bank transaction as new.
 
-17.16 The preview also takes `statements`, optional: the same array 17.7 takes, checked as 17.7 checks it whenever it is present (3.6), so a wrong length, or an entry naming an account that isn't the plan's, returns 400. With it, each object in a statement's `transactions` whose entry is an object has an `outcome`: what 17.7 would do with that bank transaction if the same body were imported now. It is an object with `status`, one of `"new"` (17.11), `"matched"` (17.10) or `"duplicate"` (17.9), and `transaction_id`: for `"matched"`, the transaction it would be matched to; for `"duplicate"`, the `transaction_id` that 17.9's `duplicates` would give it, or `null` if that is `null` or would be a transaction the import creates; for `"new"`, `null`. In a statement whose entry is `null`, and in every statement when `statements` is absent, `outcome` is `null`. The preview still changes nothing, and everything else in it is as 17.6 says, before the options.
+17.16 The preview also takes `statements`, optional: the same array 17.7 takes, checked as 17.7 checks it whenever it is present (3.6), so a wrong length, or an entry naming an account that isn't the plan's, returns 400. With it, each object in a statement's `transactions` whose entry is an object has an `outcome`: what 17.7 would do with that bank transaction if the same body were imported now. It is an object with `status`, one of `"new"` (17.11), `"matched"` (17.10), `"duplicate"` (17.9) or `"before_start"` (17.17), and `transaction_id`: for `"matched"`, the transaction it would be matched to; for `"duplicate"`, the `transaction_id` that 17.9's `duplicates` would give it, or `null` if that is `null` or would be a transaction the import creates; for `"new"` and `"before_start"`, `null`. In a statement whose entry is `null`, and in every statement when `statements` is absent, `outcome` is `null`. The preview still changes nothing, and everything else in it is as 17.6 says, before the options.
 
 In 17.7's plan, before its import:
 
@@ -980,6 +980,32 @@ POST /plans/PLAN_ID/imports/preview
 ```
 
 After the import, the same preview gives `"account_id": "CHECKING_ID"` and three duplicates: `{"status": "duplicate", "transaction_id": "SHOP_TXN_ID"}`, then `PAYROLL_TXN_ID` and `POWER_TXN_ID`.
+
+17.17 An account's start is the date of its earliest transaction whose payee is named `Starting Balance` and whose `import` is `null`, found when the import begins: normally the transaction 5.3 created, with any later edits to its date (8.6). An account with no such transaction, such as one created with a zero starting balance or whose starting balance was deleted, has no start. A bank transaction dated before its account's start is skipped, because the starting balance already counts it. It is skipped before 17.9's checks and takes no part in them or in 17.10: it is never a duplicate, never matched, and nothing is a duplicate of it; its import id doesn't become one the account has had, so a later import into an account whose start has moved earlier can still create it. A bank transaction dated on the start itself isn't skipped. `before_start` lists each one skipped, in the order of the file, as its bank data (17.8) with `id` for its import id, like `duplicates` without `transaction_id`.
+
+In 17.7's plan, if Checking's starting balance were dated 2026-10-15, the bank's Corner Shop transaction (2026-10-05) would be skipped, though the hand-entered one it would otherwise match is still in the account. The payroll transaction is dated on the start itself, so it is created, and so is the power bill. Previewing as in 17.16 gives:
+
+```
+   "transactions": [
+    {"import_id": "202610050001", "type": "DEBIT", "date": "2026-10-05", "amount": -120000,
+     "name": "CORNER SHOP #42", "memo": "POS PURCHASE",
+     "outcome": {"status": "before_start", "transaction_id": null}},
+    {"import_id": "202610150001", "type": "CREDIT", "date": "2026-10-15", "amount": 1800000,
+     "name": "ACME PAYROLL", "memo": null,
+     "outcome": {"status": "new", "transaction_id": null}},
+    {"import_id": "202610200001", "type": "DEBIT", "date": "2026-10-20", "amount": -64990,
+     "name": "CITY POWER & LIGHT", "memo": null,
+     "outcome": {"status": "new", "transaction_id": null}}]
+```
+
+and importing gives `"matched": []`, `"duplicates": []`, `imported` with the payroll and power transactions, and:
+
+```
+"before_start": [
+  {"id": "202610050001", "date": "2026-10-05", "amount": -120000,
+   "payee_name": "CORNER SHOP #42", "memo": "POS PURCHASE"}]
+```
+
 
 ## 18. Targets
 
