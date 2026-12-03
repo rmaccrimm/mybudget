@@ -21,8 +21,8 @@ Each test in `testsuite/tests/` is named after the clause it checks: `spec_3_2_.
 
 - `scripts/test.sh`: build the server and run the test suite (not available to the implementer).
 - `scripts/judge.sh`: the authoritative run.
-- `cargo xtask round "<task>"`: tester → implementer until green (2 runs by default) → one tester attack. Takes `--start`, `--max-fixes`, `--max-attacks`, `--round` and `--events`, or the matching environment variables. Workflow scripts are being ported to `xtask/` one at a time; the root Cargo workspace holds only `xtask`, so `server/` and `testsuite/` keep their own lockfiles.
-- `scripts/round.sh "<task>"`: the bash original, kept as the fallback, with the same defaults, exit statuses and events.
+- `cargo xtask round "<task>"`: tester and implementer at the same time → implementer until green (2 more runs by default) → one tester attack. `--start tester` runs the tester first instead. Takes `--start`, `--max-fixes`, `--max-attacks`, `--round` and `--events`, or the matching environment variables. Workflow scripts are being ported to `xtask/` one at a time; the root Cargo workspace holds only `xtask`, so `server/` and `testsuite/` keep their own lockfiles.
+- `scripts/round.sh "<task>"`: the bash original, kept as the fallback, with the same exit statuses and events. It always runs the tester first, as `--start tester` does.
 
 ## Resuming the work
 

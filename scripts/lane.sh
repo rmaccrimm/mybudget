@@ -11,6 +11,11 @@
 # The session's final message is saved to $MYBUDGET_CACHE/<role>/last-output.md.
 # Token usage is appended to $MYBUDGET_CACHE/usage.jsonl, labelled with $MYBUDGET_ROUND.
 # Set MYBUDGET_MODEL to choose the model. A role's effort is roles/<role>.json's effortLevel.
+# MYBUDGET_PARALLEL=1 means the other lane runs at the same time (xtask round's first
+# step): its submodule may change or commit meanwhile, so only this lane is checked, and
+# the tester builds the server from its committed HEAD rather than work in progress. A
+# file changed outside the submodules stops both lanes, since either could have written
+# it; the role settings and sandbox are what keep each lane out of the other.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,8 +23,8 @@ CACHE="${MYBUDGET_CACHE:-$HOME/.cache/mybudget}"
 role="${1:-}"
 prompt="${2:-}"
 case "$role" in
-  tester) lane=testsuite ;;
-  implementer) lane=server ;;
+  tester) lane=testsuite other=server ;;
+  implementer) lane=server other=testsuite ;;
   *) echo "usage: $0 <tester|implementer> \"<prompt>\"" >&2; exit 64 ;;
 esac
 [[ -n "$prompt" ]] || { echo "lane.sh: empty prompt" >&2; exit 64; }
@@ -27,13 +32,20 @@ esac
 # app/ is developed separately, often while a round runs, so lane.sh neither needs it
 # clean nor watches it. The role settings and the OS sandbox still keep agents out of it.
 SUBMODULES=(server testsuite)
+parallel=0
+ignore=(-c submodule.app.ignore=all)
+if [[ "${MYBUDGET_PARALLEL:-}" == 1 ]]; then
+  parallel=1
+  SUBMODULES=("$lane")
+  ignore+=(-c "submodule.$other.ignore=all")
+fi
 git_() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
 heads() { local sm; for sm in "${SUBMODULES[@]}"; do echo "$sm $(git_ -C "$ROOT/$sm" rev-parse HEAD)"; done; }
 
 # Start clean, so every change after the run is the agent's.
-if [[ -n "$(git_ -C "$ROOT" -c submodule.app.ignore=all status --porcelain)" ]]; then
+if [[ -n "$(git_ -C "$ROOT" "${ignore[@]}" status --porcelain)" ]]; then
   echo "lane.sh: commit or stash your changes first:" >&2
-  git_ -C "$ROOT" -c submodule.app.ignore=all status --short >&2
+  git_ -C "$ROOT" "${ignore[@]}" status --short >&2
   exit 1
 fi
 
@@ -50,11 +62,22 @@ if [[ -n "${MYBUDGET_MODEL:-}" ]]; then extra+=(--model "$MYBUDGET_MODEL"); fi
 effort="$(jq -r '.effortLevel // empty' "$state/settings.json")"
 if [[ -n "$effort" ]]; then extra+=(--effort "$effort"); fi
 
+# While the implementer works on server/ at the same time, the tester's runs of
+# scripts/test.sh build a copy of the committed server instead, so half-written code
+# can't break them.
+server_dir=()
+if (( parallel )) && [[ $role == tester ]]; then
+  rm -rf "$state/server-src"
+  mkdir -p "$state/server-src"
+  git_ -C "$ROOT/server" archive HEAD | tar -x -C "$state/server-src"
+  server_dir=(MYBUDGET_SERVER_DIR="$state/server-src")
+fi
+
 before="$(heads)"
 status=0
 (
   cd "$ROOT/$lane"
-  CARGO_TARGET_DIR="$state/target" CARGO_HOME="$state/cargo-home" \
+  env "${server_dir[@]}" CARGO_TARGET_DIR="$state/target" CARGO_HOME="$state/cargo-home" \
     claude -p "$prompt" \
       --settings "$state/settings.json" \
       --permission-mode dontAsk \
@@ -112,7 +135,21 @@ fi
 subject="$role: $(head -n 1 <<<"$prompt" | cut -c 1-60)"
 git_ -C "$ROOT/$lane" add -A
 git_ -C "$ROOT/$lane" commit -q -m "$subject"
+# Lanes running in parallel take turns at the superproject's index.
+lock="$CACHE/superproject.lock"
+tries=0
+until mkdir "$lock" 2>/dev/null; do
+  # The other lane holds it for a second at most; one left by a killed run is stale.
+  if (( ++tries > 300 )); then
+    echo "lane.sh: $lock has been held for a minute; remove it if no lane is committing" >&2
+    exit 1
+  fi
+  sleep 0.2
+done
+trap 'rmdir "$lock" 2>/dev/null || true' EXIT
 git_ -C "$ROOT" add "$lane"
 # Commit only the lane, so nothing someone else staged in the superproject goes with it.
 git_ -C "$ROOT" commit -q -m "$subject" -- "$lane"
+rmdir "$lock"
+trap - EXIT
 echo "lane.sh: committed $lane@$(git_ -C "$ROOT/$lane" rev-parse --short HEAD)"

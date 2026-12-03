@@ -130,8 +130,10 @@ startup_problem() {
 # only the dependencies were built: from <src dir>'s manifest and lockfile, with every
 # source file replaced by an empty stub, so no lane code ran there. $J/deps/<name> holds
 # that directory and is written only from such builds; lane code writes only its clone.
+# Test targets come and go every round, so the stubs hold just one, at a fixed path: it
+# builds the dev-dependencies, and adding a test file doesn't throw the cache away.
 # Prints how the dependencies were prepared. Any problem means an ordinary clean build.
-DEPS_VERSION=1
+DEPS_VERSION=2
 with_deps() {
   local name="$1" work="$2" step="$3" hide="$4" src="$5"; shift 5
   local target="$J/run/$step/target" cache="$J/deps/$name" root pkg key kind path rel
@@ -147,9 +149,15 @@ with_deps() {
   cp "$src/Cargo.toml" "$src/Cargo.lock" "$work/src/"
   jq -r --arg root "$root" '.packages[] | select(.id == $root) | .targets[]
       | [(.kind | join(",")), .src_path] | @tsv' "$work/metadata.json" >"$work/targets"
+  local test_stub=0
   while IFS=$'\t' read -r kind path; do
     rel="${path#"$src"/}"
     [[ $rel != /* && $rel != *..* ]] || { echo "not cached (a target outside the package)"; return 0; }
+    if [[ ,$kind, == ,test, && $rel == tests/* ]]; then
+      (( test_stub )) && continue
+      test_stub=1
+      rel=tests/deps_stub.rs
+    fi
     mkdir -p "$work/src/$(dirname "$rel")"
     case ",$kind," in
       *,bin,* | *,test,* | *,bench,* | *,example,* | *,custom-build,*) echo 'fn main() {}' ;;
@@ -238,12 +246,37 @@ if [[ -n $problem ]]; then
   finish 1 "${summary[@]}"
 fi
 
-echo "test suite dependencies: $(with_deps tests "$J/run/tests/deps" tests/build 0 \
-    "$J/src/testsuite" cargo test --locked --offline --no-run --tests)" >>"$RES/deps.log"
-logged "$RES/tests-build.log" in_sandbox tests/build 0 "$STEP_TIMEOUT" cargo test --locked \
-    --offline --no-run --tests --message-format=json --manifest-path testsuite/Cargo.toml \
-    >"$J/run/tests/build.json" ||
-  finish 2 "server build: ok" "startup: ok" "test suite build: FAILED (see tests-build.log)"
+# The test build depends only on the suite's committed tree and the toolchain, so a run
+# after an implementer fix, with the same tests, reuses the last one. Reused binaries also
+# skip macOS's check of a binary's first run, which made listing them take ~25s. The cache
+# is written here, outside any sandbox, from a build that ran in tests/build, and no
+# sandboxed step can write to $J/deps.
+SUITE_BUILD_VERSION=1
+suite_key="$( { echo "$SUITE_BUILD_VERSION"; git_ -C "$ROOT/testsuite" rev-parse 'HEAD^{tree}'
+                rustc -vV; cargo -V; } | shasum -a 256 | cut -d' ' -f1)"
+suite_cache="$J/deps/suite-build"
+suite_target="$J/run/tests/build/target"
+if [[ -f $suite_cache/key && "$(cat "$suite_cache/key")" == "$suite_key" ]] &&
+    mkdir -p "$J/run/tests/build" && cp -cR "$suite_cache/target" "$suite_target" &&
+    cp "$suite_cache/build.json" "$J/run/tests/build.json"; then
+  echo "test suite: reused the last build of the same tests" >>"$RES/deps.log"
+else
+  rm -rf "$suite_target"
+  echo "test suite dependencies: $(with_deps tests "$J/run/tests/deps" tests/build 0 \
+      "$J/src/testsuite" cargo test --locked --offline --no-run --tests)" >>"$RES/deps.log"
+  logged "$RES/tests-build.log" in_sandbox tests/build 0 "$STEP_TIMEOUT" cargo test --locked \
+      --offline --no-run --tests --message-format=json --manifest-path testsuite/Cargo.toml \
+      >"$J/run/tests/build.json" ||
+    finish 2 "server build: ok" "startup: ok" "test suite build: FAILED (see tests-build.log)"
+  rm -rf "$suite_cache"
+  mkdir -p "$suite_cache"
+  if cp -cR "$suite_target" "$suite_cache/target" &&
+      cp "$J/run/tests/build.json" "$suite_cache/build.json"; then
+    echo "$suite_key" >"$suite_cache/key"   # written last: a cache without it is never used
+  else
+    rm -rf "$suite_cache"
+  fi
+fi
 # Integration tests (tests/*.rs) only; the harness's own unit tests don't count.
 jq -r 'select(.reason == "compiler-artifact" and .profile.test and .target.kind == ["test"])
        | .executable' "$J/run/tests/build.json" >"$J/run/tests/bins"

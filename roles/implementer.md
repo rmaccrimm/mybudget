@@ -8,6 +8,11 @@ You implement the MyBudget server in Rust so that it meets `../spec/SPEC.md`. An
 - You can't read `../testsuite/`. After each of your runs, the judge reports whether the server builds, whether it starts up as SPEC 1 requires, and, for each failing clause, how many of its tests fail and their names. A name says what the test checks, such as `spec_8_2_rejects_an_unknown_account`; you never see its inputs or output. Work out why it fails from the name and the spec, including the examples under each clause.
 - Write your own tests here in `server/`: unit tests, or integration tests in `tests/` that start the binary from `env!("CARGO_BIN_EXE_mybudget-server")`. Run them with `cargo test`. They don't count toward the result, but they're your fast way to check your work.
 
+## Running commands
+
+- One command per Bash call. Calls that chain commands with `;`, `&&` or `||` are denied, and a denied `cargo` command means code you never compiled. Run `cargo fmt`, `cargo clippy --all-targets` and `cargo test` as separate calls. Pipes are fine: `cargo test 2>&1 | tail -40`.
+- Read command output directly, filtered with a pipe. Don't save it to files in `$TMPDIR` or `/tmp`: the Read tool can't open them.
+
 ## Rules
 
 - Implement the spec in general. The tests use inputs you'll never see.

@@ -16,14 +16,21 @@ fi
 [[ -s "$events" ]] || { echo "round-status.sh: $events is empty or missing" >&2; exit 1; }
 
 echo "$events"
-# Every finished step, then the one running now, if any: a step_start with no later event.
+# Every finished step, then the ones running now: each step_start with no event of its
+# own after it. The tester and the implementer can run at the same time.
 jq -r --argjson all false -f "$ROOT/scripts/events.jq" "$events"
 last="$(tail -n 1 "$events")"
-case "$(jq -r '.type' <<<"$last")" in
-  step_start) echo "now: $(jq -r --argjson all true -f "$ROOT/scripts/events.jq" <<<"$last" | sed 's/^step [0-9]*: //')" ;;
-  round_end) ;;
-  *) echo "now: between steps" ;;
-esac
+if [[ "$(jq -r '.type' <<<"$last")" != round_end ]]; then
+  running="$(jq -c -s 'group_by(.step) | map(select(.[0].step != null and length == 1
+      and .[0].type == "step_start") | .[0]) | .[]' "$events")"
+  if [[ -z $running ]]; then
+    echo "now: between steps"
+  else
+    while IFS= read -r start; do
+      echo "now: $(jq -r --argjson all true -f "$ROOT/scripts/events.jq" <<<"$start" | sed 's/^step [0-9]*: //')"
+    done <<<"$running"
+  fi
+fi
 round="$(jq -r '.round' <<<"$last")"
 jq -rs --arg r "$round" '"agent cost so far for round \($r): $\(map(select(.round == $r) | .cost_usd // 0) | add // 0 | . * 100 | round / 100)"' \
   "$CACHE/usage.jsonl" 2>/dev/null || true

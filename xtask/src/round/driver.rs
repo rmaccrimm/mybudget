@@ -1,12 +1,12 @@
-//! The round itself: tester → judge ⇄ implementer → tester attack, until an attack finds
-//! nothing new or the attacks run out.
+//! The round itself: tester and implementer at once → judge ⇄ implementer → tester
+//! attack, until an attack finds nothing new or the attacks run out.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::Start;
 use super::parse::{self, JudgeSummary};
-use super::steps::Steps;
+use super::steps::{LaneReport, LaneRun, Steps};
 use crate::events::{Body, EventLog, Outcome};
 use crate::paths::Role;
 
@@ -92,6 +92,12 @@ impl<'a, S: Steps> Round<'a, S> {
     fn drive(&mut self) -> Result<Stop, Stop> {
         let task = self.cfg.task.clone();
         match self.cfg.start {
+            // Both work from the spec alone, so neither waits for the other; the judge
+            // then checks the implementer's first attempt against the tester's tests.
+            Start::Both => self.lanes_together([
+                (Role::Tester, "write", format!("Write tests for: {task}")),
+                (Role::Implementer, "task", format!("Task: {task}")),
+            ])?,
             Start::Tester => {
                 self.lane(Role::Tester, "write", &format!("Write tests for: {task}"))?
             }
@@ -169,9 +175,9 @@ impl<'a, S: Steps> Round<'a, S> {
         self.cfg.steps_dir.join(format!("{:02}-{name}", self.step))
     }
 
-    /// Runs one agent and stops the round if it failed or needs a ruling.
-    fn lane(&mut self, role: Role, kind: &str, prompt: &str) -> Result<(), Stop> {
-        self.check_interrupted()?;
+    /// Starts a step for one agent: its number, where its message is copied, and its
+    /// `step_start` event.
+    fn start_lane(&mut self, role: Role, kind: &str) -> Started {
         self.step += 1;
         let copy = self.copy_path(&format!("{role}-{}.md", kind.replace(' ', "-")));
         self.log.emit(Body::StepStart {
@@ -179,51 +185,87 @@ impl<'a, S: Steps> Round<'a, S> {
             role: role.to_string(),
             kind: kind.to_string(),
         });
+        Started {
+            step: self.step,
+            role,
+            kind: kind.to_string(),
+            copy,
+        }
+    }
 
-        let report = self.steps.lane(role, prompt, &copy).map_err(internal)?;
+    /// Runs one agent and stops the round if it failed or needs a ruling.
+    fn lane(&mut self, role: Role, kind: &str, prompt: &str) -> Result<(), Stop> {
+        self.check_interrupted()?;
+        let started = self.start_lane(role, kind);
+        let report = self
+            .steps
+            .lane(role, prompt, &started.copy)
+            .map_err(internal)?;
         // A Ctrl-C reaches the agent too; what it left behind isn't a result.
         self.check_interrupted()?;
+        let (cost, result) = finish_lane(self.log, &started, report);
+        self.run_cost += cost;
+        result
+    }
 
-        let ruling = parse::ruling(&report.message);
-        let outcome = Outcome::classify(report.exit_status, &ruling, !report.commit.is_empty());
-        self.run_cost += report
-            .usage
-            .as_ref()
-            .and_then(|usage| usage.cost_usd)
-            .unwrap_or(0.0);
-        self.log.emit(Body::AgentDone {
-            step: self.step,
-            role: role.to_string(),
-            kind: kind.to_string(),
-            outcome,
-            exit_status: report.exit_status,
-            commit: report.commit,
-            changes: report.changes,
-            tests_before: report.tests_before,
-            tests_after: report.tests_after,
-            usage: report.usage,
-            ruling: ruling.clone(),
-            message_file: path_string(&copy),
+    /// Runs agents in different lanes at once. Each one's `agent_done` event is written
+    /// as it finishes; the round stops, once all have finished, if any of them failed or
+    /// needs a ruling.
+    fn lanes_together<const N: usize>(
+        &mut self,
+        runs: [(Role, &str, String); N],
+    ) -> Result<(), Stop> {
+        self.check_interrupted()?;
+        let started: Vec<Started> = runs
+            .iter()
+            .map(|(role, kind, _)| self.start_lane(*role, kind))
+            .collect();
+        let lane_runs: Vec<LaneRun<'_>> = runs
+            .iter()
+            .zip(&started)
+            .map(|((role, _, prompt), started)| LaneRun {
+                role: *role,
+                prompt,
+                message_copy: &started.copy,
+            })
+            .collect();
+
+        let log = self.log;
+        let mut cost = 0.0;
+        let mut stops = Vec::new();
+        self.steps.lanes_together(&lane_runs, &mut |i, report| {
+            let result = match report {
+                Ok(report) => {
+                    let (run_cost, result) = finish_lane(log, &started[i], report);
+                    cost += run_cost;
+                    result
+                }
+                Err(err) => Err(internal(err)),
+            };
+            if let Err(stop) = result {
+                stops.push(stop);
+            }
         });
-
-        if report.exit_status != 0 {
-            let status = report.exit_status;
-            return Err(Stop::new(
-                status,
-                format!("lane.sh stopped the {role} with status {status} ({outcome})"),
-            ));
+        self.run_cost += cost;
+        self.check_interrupted()?;
+        // The runner's own failure, then lane.sh's, then rulings; each agent's events say
+        // what it did.
+        stops.sort_by_key(|stop| match stop.code {
+            INTERNAL_ERROR => 0,
+            3 => 2,
+            _ => 1,
+        });
+        match stops.as_slice() {
+            [] => Ok(()),
+            [stop] => Err(stop.clone()),
+            [first, rest @ ..] => {
+                let reasons: Vec<&str> = rest.iter().map(|stop| stop.reason.as_str()).collect();
+                Err(Stop::new(
+                    first.code,
+                    format!("{}; also, {}", first.reason, reasons.join("; ")),
+                ))
+            }
         }
-        if !ruling.is_empty() {
-            eprintln!("{ruling}");
-            eprintln!(
-                "xtask round: the {role} needs a human ruling (above). Resolve it, then rerun."
-            );
-            return Err(Stop::new(
-                3,
-                format!("the {role} ended with a {outcome}; it needs a ruling"),
-            ));
-        }
-        Ok(())
     }
 
     /// Runs the judge and returns its exit status.
@@ -260,6 +302,69 @@ impl<'a, S: Steps> Round<'a, S> {
         self.summary = report.summary.trim_end_matches('\n').to_string();
         Ok(report.exit_status)
     }
+}
+
+/// A step that has started: what `finish_lane` needs to record its end.
+struct Started {
+    step: u32,
+    role: Role,
+    kind: String,
+    copy: PathBuf,
+}
+
+/// Records an agent's `agent_done` event, and returns what it cost and whether the round
+/// goes on: it stops if lane.sh failed or the agent needs a ruling.
+fn finish_lane(log: &EventLog, started: &Started, report: LaneReport) -> (f64, Result<(), Stop>) {
+    let Started {
+        step,
+        role,
+        kind,
+        copy,
+    } = started;
+    let ruling = parse::ruling(&report.message);
+    let outcome = Outcome::classify(report.exit_status, &ruling, !report.commit.is_empty());
+    let cost = report
+        .usage
+        .as_ref()
+        .and_then(|usage| usage.cost_usd)
+        .unwrap_or(0.0);
+    log.emit(Body::AgentDone {
+        step: *step,
+        role: role.to_string(),
+        kind: kind.clone(),
+        outcome,
+        exit_status: report.exit_status,
+        commit: report.commit,
+        changes: report.changes,
+        tests_before: report.tests_before,
+        tests_after: report.tests_after,
+        usage: report.usage,
+        ruling: ruling.clone(),
+        message_file: path_string(copy),
+    });
+
+    if report.exit_status != 0 {
+        let status = report.exit_status;
+        return (
+            cost,
+            Err(Stop::new(
+                status,
+                format!("lane.sh stopped the {role} with status {status} ({outcome})"),
+            )),
+        );
+    }
+    if !ruling.is_empty() {
+        eprintln!("{ruling}");
+        eprintln!("xtask round: the {role} needs a human ruling (above). Resolve it, then rerun.");
+        return (
+            cost,
+            Err(Stop::new(
+                3,
+                format!("the {role} ended with a {outcome}; it needs a ruling"),
+            )),
+        );
+    }
+    (cost, Ok(()))
 }
 
 fn internal(err: anyhow::Error) -> Stop {
@@ -545,6 +650,112 @@ mod tests {
         assert_eq!(
             (result.as_str(), problem.as_str(), *passed),
             ("broken", "harness: cargo vendor failed", None)
+        );
+    }
+
+    #[test]
+    fn both_lanes_start_together_and_the_judge_checks_their_work() {
+        let out = run(
+            Start::Both,
+            vec![agent(1.0), agent(2.0), agent(4.0)],
+            vec![pass(), pass()],
+        );
+        assert_eq!(
+            out.stop,
+            Stop::new(
+                0,
+                "the tester's last attack found nothing new. Round complete."
+            )
+        );
+        assert_eq!(
+            who(&out),
+            ["tester", "implementer", "judge", "tester", "judge"]
+        );
+        assert_eq!(out.calls[0].1, "Write tests for: SPEC section 3");
+        assert_eq!(out.calls[1].1, "Task: SPEC section 3");
+        // Both steps start before either finishes.
+        let kinds: Vec<_> = out
+            .events
+            .iter()
+            .map(|event| match event {
+                Body::StepStart { step, kind, .. } => format!("start {step} {kind}"),
+                Body::AgentDone { step, kind, .. } => format!("done {step} {kind}"),
+                Body::JudgeDone { step, .. } => format!("judged {step}"),
+                _ => "other".into(),
+            })
+            .collect();
+        assert_eq!(
+            kinds[..5],
+            [
+                "start 1 write",
+                "start 2 task",
+                "done 1 write",
+                "done 2 task",
+                "start 3 run 1"
+            ]
+        );
+        assert_eq!(out.run_cost, 7.0);
+    }
+
+    #[test]
+    fn a_failing_judge_after_both_lanes_goes_to_the_implementer() {
+        let out = run(
+            Start::Both,
+            vec![agent(1.0), agent(1.0), agent(1.0), agent(1.0)],
+            vec![fail(), pass(), pass()],
+        );
+        assert_eq!(
+            who(&out),
+            [
+                "tester",
+                "implementer",
+                "judge",
+                "implementer",
+                "judge",
+                "tester",
+                "judge"
+            ]
+        );
+        assert!(
+            out.calls[3]
+                .1
+                .starts_with("Task: SPEC section 3\n\nJudge results")
+        );
+    }
+
+    #[test]
+    fn a_question_from_one_lane_stops_the_round_after_both_finish() {
+        let out = run(
+            Start::Both,
+            vec![asking("QUESTION: 3.2: which?"), agent(2.0)],
+            vec![],
+        );
+        assert_eq!(
+            out.stop,
+            Stop::new(3, "the tester ended with a question; it needs a ruling")
+        );
+        // The implementer's work is still recorded.
+        assert!(matches!(
+            &out.events[3],
+            Body::AgentDone { step: 2, commit, .. } if commit == "server@abc1234"
+        ));
+        assert_eq!(out.run_cost, 3.0);
+    }
+
+    #[test]
+    fn a_failed_lane_outranks_a_ruling_from_the_other() {
+        let out = run(
+            Start::Both,
+            vec![asking("QUESTION: 3.2: which?"), exiting(4)],
+            vec![],
+        );
+        assert_eq!(
+            out.stop,
+            Stop::new(
+                4,
+                "lane.sh stopped the implementer with status 4 (left_lane); also, the tester \
+                 ended with a question; it needs a ruling"
+            )
         );
     }
 

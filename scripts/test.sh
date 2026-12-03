@@ -7,9 +7,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SUITE="$ROOT/testsuite/Cargo.toml"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
+# The suite's temporary files (plan data, server output) go under the target directory,
+# which the implementer can't read. Claude Code's sandbox gives every lane the same
+# TMPDIR, so the implementer could read them there.
+export TMPDIR="$CARGO_TARGET_DIR/tmp"
+mkdir -p "$TMPDIR"
 source "$ROOT/scripts/suite-rules.sh"
 
-cargo build --locked --manifest-path "$ROOT/server/Cargo.toml"
+# MYBUDGET_SERVER_DIR builds another copy of the server, such as lane.sh's snapshot of
+# its committed HEAD while the implementer works on server/ at the same time.
+cargo build --locked --manifest-path "${MYBUDGET_SERVER_DIR:-$ROOT/server}/Cargo.toml"
 export MYBUDGET_SERVER_BIN="$CARGO_TARGET_DIR/debug/mybudget-server"
 
 # The judge rejects the whole suite if any test breaks the naming rule, so check first.

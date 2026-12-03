@@ -5,6 +5,8 @@ use std::fs;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Command, ExitStatus};
+use std::sync::mpsc;
+use std::thread;
 use std::time::{Instant, SystemTime};
 
 use anyhow::Context;
@@ -40,10 +42,29 @@ pub struct JudgeReport {
     pub seconds: u64,
 }
 
+/// One agent run among several that run at the same time.
+pub struct LaneRun<'r> {
+    pub role: Role,
+    pub prompt: &'r str,
+    pub message_copy: &'r Path,
+}
+
 pub trait Steps {
     /// Runs one agent in its lane, and copies its final message to `message_copy`.
     fn lane(&mut self, role: Role, prompt: &str, message_copy: &Path)
     -> anyhow::Result<LaneReport>;
+
+    /// Runs agents in different lanes at the same time, calling `done` with each run's
+    /// index and report as it finishes. By default they run one after another, in order.
+    fn lanes_together(
+        &mut self,
+        runs: &[LaneRun<'_>],
+        done: &mut dyn FnMut(usize, anyhow::Result<LaneReport>),
+    ) {
+        for (i, run) in runs.iter().enumerate() {
+            done(i, self.lane(run.role, run.prompt, run.message_copy));
+        }
+    }
 
     /// Runs the judge on the committed code, and copies its summary to `summary_copy`.
     fn judge(&mut self, summary_copy: &Path) -> anyhow::Result<JudgeReport>;
@@ -90,6 +111,47 @@ impl Steps for ScriptSteps<'_> {
         prompt: &str,
         message_copy: &Path,
     ) -> anyhow::Result<LaneReport> {
+        self.run_lane(role, prompt, message_copy, false)
+    }
+
+    fn lanes_together(
+        &mut self,
+        runs: &[LaneRun<'_>],
+        done: &mut dyn FnMut(usize, anyhow::Result<LaneReport>),
+    ) {
+        let this = &*self;
+        thread::scope(|scope| {
+            let (send, receive) = mpsc::channel();
+            for (i, run) in runs.iter().enumerate() {
+                let send = send.clone();
+                scope.spawn(move || {
+                    let report = this.run_lane(run.role, run.prompt, run.message_copy, true);
+                    // The receiver outlives every sender in this scope.
+                    let _ = send.send((i, report));
+                });
+            }
+            drop(send);
+            for (i, report) in receive {
+                done(i, report);
+            }
+        });
+    }
+
+    fn judge(&mut self, summary_copy: &Path) -> anyhow::Result<JudgeReport> {
+        self.run_judge(summary_copy)
+    }
+}
+
+impl ScriptSteps<'_> {
+    /// Runs lane.sh for one agent. With `parallel`, lane.sh knows the other lane is
+    /// running too, so it checks only its own lane (see lane.sh).
+    fn run_lane(
+        &self,
+        role: Role,
+        prompt: &str,
+        message_copy: &Path,
+        parallel: bool,
+    ) -> anyhow::Result<LaneReport> {
         let dir = self.paths.lane_dir(role);
         let before = git::head(&dir)?;
         let tests_before = if role == Role::Tester {
@@ -98,12 +160,12 @@ impl Steps for ScriptSteps<'_> {
             None
         };
 
-        let status = self
-            .script("lane.sh")
-            .arg(role.name())
-            .arg(prompt)
-            .status()
-            .context("couldn't run lane.sh")?;
+        let mut command = self.script("lane.sh");
+        command.arg(role.name()).arg(prompt);
+        if parallel {
+            command.env("MYBUDGET_PARALLEL", "1");
+        }
+        let status = command.status().context("couldn't run lane.sh")?;
 
         let after = git::head(&dir)?;
         let tests_after = if role == Role::Tester {
@@ -140,7 +202,8 @@ impl Steps for ScriptSteps<'_> {
         })
     }
 
-    fn judge(&mut self, summary_copy: &Path) -> anyhow::Result<JudgeReport> {
+    /// Runs judge.sh on the committed code.
+    fn run_judge(&self, summary_copy: &Path) -> anyhow::Result<JudgeReport> {
         let started_at = SystemTime::now();
         let started = Instant::now();
         let status = self

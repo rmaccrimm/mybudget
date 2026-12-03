@@ -35,7 +35,7 @@ The scripts depend on two rules, also stated at the top of `spec/SPEC.md`:
 cargo xtask round "SPEC section 2 (health)"
 ```
 
-The tester writes tests, then the implementer runs until the judge is green (up to `MAX_FIXES` runs, default 2). Then the tester tries to break the implementation, from the spec alone. This repeats until an attack finds nothing new or `MAX_ATTACKS` (default 1) is reached. `scripts/round.sh` is the bash original, kept as a fallback.
+The tester writes tests while the implementer works on the task, each from the spec alone. Then the implementer runs until the judge is green (up to `MAX_FIXES` more runs, default 2). Then the tester tries to break the implementation, from the spec alone. This repeats until an attack finds nothing new or `MAX_ATTACKS` (default 1) is reached. `scripts/round.sh` is the bash original, kept as a fallback.
 
 The round stops for you when an agent ends its final message with a `DISPUTE:` or `QUESTION:` line. The implementer disputes a test or clause as `wrong`, `not-in-spec` or `not-worth-it`; its last fix run is told to dispute whatever it can't pass rather than guess. To review a dispute, find the tests (`grep -rn spec_3_2_ testsuite/tests`) and their output in `~/.cache/mybudget/judge/results/tests.log`. Then delete tests that ask too much or that the spec's Scope section leaves out, or clarify the spec, commit, and resume the round at the step the ruling affects (`spec/ROADMAP.md`, step 5).
 

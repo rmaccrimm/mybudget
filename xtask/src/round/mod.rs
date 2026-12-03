@@ -1,6 +1,6 @@
 //! `cargo xtask round`: one adversarial round on a piece of the spec.
 //!
-//!   1. the tester writes tests for the task
+//!   1. the tester writes tests for the task while the implementer works on it
 //!   2. the implementer works until the judge is green (up to `--max-fixes` runs)
 //!   3. the tester tries to break it; if it finds new failures, back to 2
 //!
@@ -36,9 +36,12 @@ pub struct RoundArgs {
     /// The task, e.g. "SPEC section 3 (accounts)". The agents' prompts quote it.
     pub task: String,
 
-    /// The first step. `implementer` is for a task that needs no new tests first, such
-    /// as a refactor. `judge` resumes a round whose last agent run was cut off.
-    #[arg(long, env = "START", value_enum, default_value_t = Start::Tester)]
+    /// The first step. `both` runs the tester and the implementer at the same time, each
+    /// from the task alone. `tester` runs the tester first, for when the implementer
+    /// should start from the tests' results. `implementer` is for a task that needs no new
+    /// tests first, such as a refactor. `judge` resumes a round whose last agent run was
+    /// cut off.
+    #[arg(long, env = "START", value_enum, default_value_t = Start::Both)]
     pub start: Start,
 
     /// Implementer runs allowed before each green judge run.
@@ -62,6 +65,7 @@ pub struct RoundArgs {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Start {
+    Both,
     Tester,
     Implementer,
     Judge,
@@ -70,6 +74,7 @@ pub enum Start {
 impl Start {
     fn name(self) -> &'static str {
         match self {
+            Start::Both => "both",
             Start::Tester => "tester",
             Start::Implementer => "implementer",
             Start::Judge => "judge",
