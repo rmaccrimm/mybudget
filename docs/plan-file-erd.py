@@ -157,7 +157,9 @@ lines.append(
     '<TR><TD ALIGN="LEFT">Line ends: bar = exactly one, circle+bar = zero or one, circle+crow = zero or many</TD></TR>'
     '<TR><TD ALIGN="LEFT">Links are FOREIGN KEY constraints, read from the file, checked at commit (DEFERRABLE INITIALLY DEFERRED), with no cascades</TD></TR>'
     '<TR><TD ALIGN="LEFT">SQLite checks them only on connections with PRAGMA foreign_keys = ON; the server also runs PRAGMA foreign_key_check when it loads the file</TD></TR>'
-    '<TR><TD ALIGN="LEFT">category_group inflow and category ready_to_assign are fixed rows the migration creates; the API never lists them</TD></TR>'
+    '<TR><TD ALIGN="LEFT">Fixed rows the migration creates: category_group 1 (Inflow) and 2 (Credit Card Payments), and category 1 (Ready to Assign)</TD></TR>'
+    '<TR><TD ALIGN="LEFT">The API never lists category_group 1 or category 1</TD></TR>'
+    '<TR><TD ALIGN="LEFT">Integer ids are AUTOINCREMENT: sqlite_sequence (not drawn) holds each table\'s highest id, so a deleted id is never handed out again</TD></TR>'
     '<TR><TD ALIGN="LEFT">transactions.transfer_transaction_id is the id of the transfer\'s other half, which points back</TD></TR>'
     "</TABLE>>];"
 )
