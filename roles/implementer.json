@@ -1,7 +1,14 @@
 {
   "effortLevel": "high",
   "permissions": {
-    "allow": ["Read(/@ROOT@/**)", "Edit(/@ROOT@/server/**)"],
+    "allow": [
+      "Read(/@ROOT@/**)",
+      "Edit(/@ROOT@/server/**)",
+      "Read(/@CACHE@/implementer/cargo-home/**)",
+      "Bash(sed:*)",
+      "Bash(awk:*)",
+      "Bash(perl:*)"
+    ],
     "deny": [
       "Edit(/@ROOT@/server/.git)",
       "Read(/@ROOT@/testsuite/**)",

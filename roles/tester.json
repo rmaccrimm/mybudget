@@ -3,7 +3,11 @@
   "permissions": {
     "allow": [
       "Read(/@ROOT@/**)",
-      "Edit(/@ROOT@/testsuite/**)"
+      "Edit(/@ROOT@/testsuite/**)",
+      "Read(/@CACHE@/tester/cargo-home/**)",
+      "Bash(sed:*)",
+      "Bash(awk:*)",
+      "Bash(perl:*)"
     ],
     "deny": [
       "Edit(/@ROOT@/testsuite/.git)"

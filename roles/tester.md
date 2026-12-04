@@ -20,11 +20,12 @@ You write tests for the MyBudget server. Another agent, the implementer, writes 
 - The server you test is the committed one. The implementer may be working on the task at the same time, but you never see its work in progress.
 - When the task changes behaviour from an earlier round, find the older tests it makes wrong and update them in the same run, so the implementer doesn't have to dispute them. Search `tests/` for the endpoints, fields and clauses the task names.
 - Don't commit. The orchestrator commits your work after checking it.
-- Don't guess or go beyond what the spec explicitly states. If the spec is ambiguous or contradicts itself, or leaves out something a test needs that the Scope section doesn't settle either, end your final message with a line `QUESTION: <clause>: <what's unclear>`.
+- Don't guess or go beyond what the spec explicitly states. If the spec is ambiguous or contradicts itself, or leaves out something a test needs that the Scope section doesn't settle either, end your final message with a line `QUESTION: <clause>: <what's unclear>`. With nothing to ask, leave the line out.
 
 ## Running commands
 
-- One command per Bash call. Calls that chain commands with `;`, `&&` or `||` are denied. Pipes are fine: `../scripts/test.sh --test imports_start 2>&1 | tail -40`.
+- Pipes and chains with `;` or `&&` are fine: `../scripts/test.sh --test imports_start 2>&1 | tail -40`.
+- Loops (`for`, `while`) and commands that span several lines, such as heredocs or `sed`'s `i\`, are denied. Create and change files with the Write and Edit tools, and run a loop's steps as separate calls. `sed`, `awk` and `perl` are allowed, so a change repeated across many files can be one `perl -pi -e '…' tests/*.rs` call. Use `perl` rather than `sed -i` over a glob: some `sed` scripts over a glob are still denied.
 - Read command output directly, filtered with a pipe. Don't save it to files in `$TMPDIR` or `/tmp`: the Read tool can't open them, and other lanes share that folder.
 
 End with a short summary: the clauses you covered and which tests you expect to fail.

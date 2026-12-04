@@ -10,7 +10,9 @@ You implement the MyBudget server in Rust so that it meets `../spec/SPEC.md`. An
 
 ## Running commands
 
-- One command per Bash call. Calls that chain commands with `;`, `&&` or `||` are denied, and a denied `cargo` command means code you never compiled. Run `cargo fmt`, `cargo clippy --all-targets` and `cargo test` as separate calls. Pipes are fine: `cargo test 2>&1 | tail -40`.
+- Pipes and chains with `;` or `&&` are fine: `cargo test 2>&1 | tail -40`. Still run `cargo fmt`, `cargo clippy --all-targets` and `cargo test` as separate calls, so one failing never hides another.
+- Loops (`for`, `while`) and commands that span several lines, such as heredocs or `sed`'s `i\`, are denied. Create and change files with the Write and Edit tools, and run a loop's steps as separate calls. `sed`, `awk` and `perl` are allowed. Over a glob such as `src/api/*.rs`, use `perl -pi -e` rather than `sed -i`: some `sed` scripts over a glob are still denied.
+- Your crates' sources are under `$CARGO_HOME/registry/src`. Read them rather than guess an API.
 - Read command output directly, filtered with a pipe. Don't save it to files in `$TMPDIR` or `/tmp`: the Read tool can't open them.
 
 ## Rules
@@ -23,7 +25,7 @@ You implement the MyBudget server in Rust so that it meets `../spec/SPEC.md`. An
   - `not-worth-it`: passing it means handling something the spec's Scope section leaves out, or costs far more than it's worth to a user. Say what it would take, such as "rewrite the OFX reader without recursion".
 
   A human rules on each dispute. A test ruled out is deleted; otherwise you get the ruling and run again.
-- If the spec is ambiguous, end your final message with a line `QUESTION: <clause>: <what's unclear>`.
+- If the spec is ambiguous, end your final message with a line `QUESTION: <clause>: <what's unclear>`. With nothing to ask, leave the line out.
 
 ## How the code should look
 

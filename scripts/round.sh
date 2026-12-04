@@ -82,7 +82,8 @@ lane() {
     changes="$(git -C "$ROOT/$dir" diff --shortstat "$before" "$after" | sed 's/^ *//')"
   fi
   cp "$CACHE/$role/last-output.md" "$copy" 2>/dev/null || : >"$copy"
-  ruling="$(grep -E '^(DISPUTE|QUESTION):' "$copy" || true)"
+  # A line that raises nothing, such as "QUESTION: none.", doesn't count.
+  ruling="$(grep -E '^(DISPUTE|QUESTION):' "$copy" | grep -viE '^(DISPUTE|QUESTION):[[:space:]]*(none)?[[:space:]]*\.?[[:space:]]*$' || true)"
   usage="$(jq -c '{seconds: (.duration_ms / 1000 | round), cost_usd: .total_cost_usd, turns: .num_turns,
       denials: (.permission_denials | length)}' "$CACHE/$role/last-run.json" 2>/dev/null || echo null)"
   run_cost="$(jq -n --argjson a "$run_cost" --argjson u "${usage:-null}" '$a + ($u.cost_usd // 0)')"

@@ -56,10 +56,19 @@ pub fn count_tests(dir: &Path) -> io::Result<u32> {
 }
 
 /// An agent's `DISPUTE:` and `QUESTION:` lines, which stop the round for a human.
+/// A line that raises nothing, such as `QUESTION: none.`, doesn't count.
 pub fn ruling(message: &str) -> String {
     message
         .lines()
-        .filter(|line| line.starts_with("DISPUTE:") || line.starts_with("QUESTION:"))
+        .filter(|line| {
+            let rest = line
+                .strip_prefix("DISPUTE:")
+                .or_else(|| line.strip_prefix("QUESTION:"));
+            rest.is_some_and(|rest| {
+                let rest = rest.trim().trim_end_matches('.');
+                !(rest.is_empty() || rest.eq_ignore_ascii_case("none"))
+            })
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -201,6 +210,12 @@ mod tests {
             "QUESTION: 17.3: which?\nDISPUTE: 3.11 is wrong"
         );
         assert_eq!(ruling("All green."), "");
+    }
+
+    #[test]
+    fn ruling_skips_lines_that_raise_nothing() {
+        let message = "Done.\nQUESTION: none\nQUESTION: None.\nDISPUTE:\nQUESTION: 3.5: none of these?";
+        assert_eq!(ruling(message), "QUESTION: 3.5: none of these?");
     }
 
     #[test]
